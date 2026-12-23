@@ -51,7 +51,7 @@ public class FileProvider extends ContentProvider {
     public static Uri fileToUri(File file) {
         if (file == null) return null;
         final String encodedName = Uri.encode(file.getName());
-        final int key;
+        int key;
         synchronized (database) {
             do {
                 key = random.nextInt();
