@@ -1,5 +1,8 @@
 # Mini File Explorer
 
+> **Nightly branch:** this branch carries the redesigned AMOLED-first interface
+> (version `4.21.0-nightly`). The `main` branch keeps the classic interface.
+
 ![Icon](docs/images/icon.png)
 
 A small, simple, privacy-friendly file explorer for Android, designed with

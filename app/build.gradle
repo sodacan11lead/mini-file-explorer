@@ -21,7 +21,7 @@ android {
         //noinspection ExpiredTargetSdkVersion
         targetSdk 29
         versionCode 23
-        versionName "4.21.0"
+        versionName "4.21.0-nightly"
     }
 
     dependenciesInfo {

@@ -3,7 +3,7 @@
   xmlns:tools="http://schemas.android.com/tools"
   package="com.martinmimigames.simplefileexplorer"
   a:versionCode="23"
-  a:versionName="4.21.0">
+  a:versionName="4.21.0-nightly">
 
   <uses-permission a:name="android.permission.WRITE_EXTERNAL_STORAGE" />
   <uses-permission a:name="android.permission.READ_EXTERNAL_STORAGE" />
