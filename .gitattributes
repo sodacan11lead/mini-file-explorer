@@ -1,0 +1,8 @@
+# Normalize line endings so the Gradle wrapper works on Linux runners.
+* text=auto
+gradlew text eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf
+*.jar binary
+*.png binary
+*.keystore binary

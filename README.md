@@ -1,0 +1,86 @@
+# Mini File Explorer
+
+![Icon](docs/images/icon.png)
+
+A small, simple, privacy-friendly file explorer for Android, designed with
+compatibility in mind. It is a maintained fork of
+[Little File Explorer](https://github.com/martinmimigames/little-file-explorer)
+by [martinmimigames](https://github.com/martinmimigames), released under the
+GNU GPL v3 (see [LICENSE.md](LICENSE.md)).
+
+## Features
+
+- Lightweight APK (under 100 KB) with no third-party runtime libraries
+- Basic file operations: cut, copy, paste, rename and delete
+- Creates folders and shows a warning when a name is invalid or already in use
+- Multi-file selection, select all / invert selection and multi-file share
+- File name filter, hidden-file toggle, and sorting by name, modified time or size
+- Drive menu to switch between internal and removable storage
+- File/folder path copying to the clipboard
+- File details with size, last-modified date, MIME type and MD5 checksum
+- Opens files with the default app and can act as a `GET_CONTENT` / `OPEN_DOCUMENT` picker
+- System / light / dark theme toggle
+- Minimal permissions (storage only, with `MANAGE_EXTERNAL_STORAGE` on Android 11+)
+- Supports Android 1.0+ (best experience on Android 6.0+)
+
+## Download and build
+
+Every push to `main` and every manual run of the **Android CI** workflow builds
+both a debug and a release APK on GitHub Actions (nothing needs to be installed
+on your PC):
+
+1. Open the **Actions** tab of this repository.
+2. Select the latest **Android CI** run.
+3. Download `mini-file-explorer-debug` (installable debug APK) or
+   `mini-file-explorer-release` (minified release APK signed with an ephemeral
+   CI key).
+
+The CI workflow builds with JDK 17, Android SDK platform 33 and build-tools
+30.0.3, using AGP 7.2.0 and Gradle 7.4.
+
+### Local build (optional)
+
+```sh
+# Optional: create keystore.properties in the project root to sign releases
+./gradlew assembleDebug
+./gradlew assembleRelease
+```
+
+`keystore.properties` format:
+
+```properties
+storeFile=/absolute/path/to/your.keystore
+storePassword=...
+keyAlias=...
+keyPassword=...
+```
+
+If `keystore.properties` is absent, the debug APK is signed with the standard
+Android debug key and the release APK is left unsigned.
+
+## Changes in this fork
+
+- Bundled the required `mg.utils` helper classes (Clipboard, MainThread and
+  ToastHelper) directly in the source tree so builds are self-contained.
+- Fixed crashes and bugs found during the code audit:
+  - Null action / missing storage / unreadable folder handling
+  - Invalid, empty or path-traversal names when creating folders and renaming
+  - Renaming to an existing name no longer silently creates a `(copy)` file
+  - Moving or copying a folder into itself is now rejected
+  - Partial copies are cleaned up on failure, and streams are always closed
+  - MD5 output is always 32 hex characters (leading zeros were dropped)
+  - File details tasks are cancelled and ignored when stale
+  - Selection is captured on the UI thread before paste/delete operations
+  - List refresh race conditions and UI-thread violations fixed
+  - Hardened `FileProvider` URI parsing, MIME lookup and file-open error handling
+  - Shared files now receive proper read URI permission grants
+  - Sort direction is now persisted across restarts
+  - Back button cancels an active selection before leaving the folder
+- Replaced the Docker-only build with a standard GitHub Actions build and a
+  conditional signing configuration.
+- Removed the unused `REQUEST_INSTALL_PACKAGES` permission.
+
+## License
+
+GPL-3.0. See [LICENSE.md](LICENSE.md) for the full text.
+Original work Copyright (c) martinmimigames and contributors.
