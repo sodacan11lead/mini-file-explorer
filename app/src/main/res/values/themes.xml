@@ -53,4 +53,20 @@
     <item name="topbarbg">#EcEcEc</item>
   </style>
 
+  <!-- Pure black AMOLED theme: true #000000 surfaces to save power on OLED panels. -->
+  <style name="app_theme.amoled" parent="app_theme.default">
+    <item name="background">#000000</item>
+    <item name="foreground">#EDEDED</item>
+    <item name="buttonBackground">#1A1A1A</item>
+    <item name="topbarbg">#000000</item>
+    <item name="android:windowBackground">@android:color/black</item>
+  </style>
+
+  <style name="app_theme.dialog.amoled" parent="app_theme.dialog">
+    <item name="background">#000000</item>
+    <item name="foreground">#EDEDED</item>
+    <item name="buttonBackground">#1A1A1A</item>
+    <item name="topbarbg">#000000</item>
+  </style>
+
 </resources>

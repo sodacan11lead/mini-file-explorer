@@ -24,7 +24,7 @@ Features
 - Multi-share function
 - File/folder path copying
 - Minimum permissions
-- System/Light/Dark Theme toggle
+- System/Light/Dark/AMOLED Theme toggle
 - MD5 checksum generation and verification
 
 Issues

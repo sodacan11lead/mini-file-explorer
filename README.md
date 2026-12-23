@@ -19,7 +19,7 @@ GNU GPL v3 (see [LICENSE.md](LICENSE.md)).
 - File/folder path copying to the clipboard
 - File details with size, last-modified date, MIME type and MD5 checksum
 - Opens files with the default app and can act as a `GET_CONTENT` / `OPEN_DOCUMENT` picker
-- System / light / dark theme toggle
+- System / light / dark / AMOLED (pure black) theme toggle
 - Minimal permissions (storage only, with `MANAGE_EXTERNAL_STORAGE` on Android 11+)
 - Supports Android 1.0+ (best experience on Android 6.0+)
 
@@ -74,7 +74,8 @@ Android debug key and the release APK is left unsigned.
   - List refresh race conditions and UI-thread violations fixed
   - Hardened `FileProvider` URI parsing, MIME lookup and file-open error handling
   - Shared files now receive proper read URI permission grants
-  - Sort direction is now persisted across restarts
+  - Added a pure-black AMOLED theme alongside the existing System/Light/Dark themes.
+- Sort direction is now persisted across restarts
   - Back button cancels an active selection before leaving the folder
 - Replaced the Docker-only build with a standard GitHub Actions build and a
   conditional signing configuration.

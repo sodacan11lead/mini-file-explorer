@@ -136,20 +136,28 @@ public class MainActivity extends Activity {
         currentState.changeTo(AppState.Mode.IDLE);
     }
 
-    private int getCurrentTheme() {
+    private int resolveTheme() {
         int theme = currentState.theme;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.FROYO && currentState.theme == AppState.Theme.SYSTEM_THEME) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.FROYO && theme == AppState.Theme.SYSTEM_THEME) {
             theme = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
         }
-        return (theme == AppState.Theme.LIGHT_THEME) ? R.style.app_theme_light : R.style.app_theme_default;
+        return theme;
+    }
+
+    private int getCurrentTheme() {
+        return switch (resolveTheme()) {
+            case AppState.Theme.LIGHT_THEME -> R.style.app_theme_light;
+            case AppState.Theme.AMOLED_THEME -> R.style.app_theme_amoled;
+            default -> R.style.app_theme_default;
+        };
     }
 
     private int getCurrentDialogTheme() {
-        int theme = currentState.theme;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.FROYO && currentState.theme == AppState.Theme.SYSTEM_THEME) {
-            theme = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
-        }
-        return (theme == AppState.Theme.LIGHT_THEME) ? R.style.app_theme_dialog_light : R.style.app_theme_dialog;
+        return switch (resolveTheme()) {
+            case AppState.Theme.LIGHT_THEME -> R.style.app_theme_dialog_light;
+            case AppState.Theme.AMOLED_THEME -> R.style.app_theme_dialog_amoled;
+            default -> R.style.app_theme_dialog;
+        };
     }
 
     @Override
@@ -589,13 +597,15 @@ public class MainActivity extends Activity {
         ((TextView) findViewById(R.id.menu_toggle_theme)).setText("Theme: " + switch (currentState.theme) {
             case AppState.Theme.LIGHT_THEME -> "Light";
             case AppState.Theme.SYSTEM_THEME -> "System";
+            case AppState.Theme.AMOLED_THEME -> "AMOLED";
             default -> "Dark";
         });
         findViewById(R.id.menu_toggle_theme)
                 .setOnClickListener(v -> {
                     currentState.theme = switch (currentState.theme) {
                         case AppState.Theme.LIGHT_THEME -> AppState.Theme.DARK_THEME;
-                        case AppState.Theme.DARK_THEME ->
+                        case AppState.Theme.DARK_THEME -> AppState.Theme.AMOLED_THEME;
+                        case AppState.Theme.AMOLED_THEME ->
                                 (Build.VERSION.SDK_INT >= Build.VERSION_CODES.FROYO) ? AppState.Theme.SYSTEM_THEME : AppState.Theme.LIGHT_THEME;
                         default -> AppState.Theme.LIGHT_THEME;
                     };
@@ -1043,6 +1053,7 @@ public class MainActivity extends Activity {
             static final int LIGHT_THEME = Configuration.UI_MODE_NIGHT_NO;
             @SuppressLint("InlinedApi")
             static final int DARK_THEME = Configuration.UI_MODE_NIGHT_YES;
+            static final int AMOLED_THEME = 0x40;
             @TargetApi(Build.VERSION_CODES.FROYO)
             static final int SYSTEM_THEME = -1;
 
