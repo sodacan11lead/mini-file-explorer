@@ -4,14 +4,14 @@
   <View
     android:id="@+id/item_indicator"
     android:layout_width="2dp"
-    android:layout_height="20dp"
+    android:layout_height="24dp"
     android:layout_marginLeft="12dp"
     android:background="@android:color/transparent" />
 
   <ImageView
     android:id="@+id/item_icon"
-    android:layout_width="20dp"
-    android:layout_height="20dp"
+    android:layout_width="24dp"
+    android:layout_height="24dp"
     android:layout_marginLeft="12dp"
     android:scaleType="fitCenter" />
 
