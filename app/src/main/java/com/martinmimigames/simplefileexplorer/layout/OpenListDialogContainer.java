@@ -1,11 +1,11 @@
 package com.martinmimigames.simplefileexplorer.layout;
 
 import android.app.Activity;
-import android.util.TypedValue;
-import android.view.ContextThemeWrapper;
+import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import com.martinmimigames.simplefileexplorer.R;
+import com.martinmimigames.simplefileexplorer.Ui;
 
 public class OpenListDialogContainer {
 
@@ -20,40 +20,46 @@ public class OpenListDialogContainer {
     public final Button cancel;
 
     public OpenListDialogContainer(Activity activity) {
-
-        var wrapContent = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        wrapContent.setMargins(10, 10, 10, 10);
+        final int pad = Ui.dp(activity, 16);
+        final int gap = Ui.dp(activity, 4);
 
         base = new LinearLayout(activity);
         base.setOrientation(LinearLayout.VERTICAL);
-        base.setLayoutParams(wrapContent);
+        base.setPadding(pad, pad, pad, pad);
+        base.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        open = new Button(new ContextThemeWrapper(activity, R.style.buttonStyle));
-        open.setLayoutParams(wrapContent);
-        open.setText("Open");
-        open.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-        base.addView(open);
+        open = createButton(activity, "Open", true, R.attr.primaryButtonText);
+        details = createButton(activity, "Details", false, R.attr.foreground);
+        share = createButton(activity, "Share", false, R.attr.foreground);
+        cancel = createButton(activity, "Cancel", false, R.attr.textSecondary);
 
-        details = new Button(new ContextThemeWrapper(activity, R.style.buttonStyle));
-        details.setLayoutParams(wrapContent);
-        details.setText("Details");
-        details.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-        base.addView(details);
+        add(base, open, gap);
+        add(base, details, gap);
+        add(base, share, gap);
+        add(base, cancel, gap);
+    }
 
-        share = new Button(new ContextThemeWrapper(activity, R.style.buttonStyle));
-        share.setLayoutParams(wrapContent);
-        share.setText("Share");
-        share.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-        base.addView(share);
+    private static Button createButton(Activity activity, String text, boolean primary, int colorAttr) {
+        final Button button = new Button(activity);
+        button.setText(text);
+        button.setTextSize(15);
+        button.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        if (primary) {
+            Ui.applyPrimary(button);
+        } else {
+            button.setTextColor(Ui.color(activity, colorAttr));
+        }
+        return button;
+    }
 
-        cancel = new Button(new ContextThemeWrapper(activity, R.style.buttonStyle));
-        cancel.setLayoutParams(wrapContent);
-        cancel.setText("Cancel");
-        cancel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-        base.addView(cancel);
-
+    private static void add(LinearLayout parent, Button button, int gap) {
+        final LinearLayout.LayoutParams params =
+                (LinearLayout.LayoutParams) button.getLayoutParams();
+        params.topMargin = gap;
+        parent.addView(button);
     }
 }

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge xmlns:android="http://schemas.android.com/apk/res/android">
+
+  <View
+    android:id="@+id/item_indicator"
+    android:layout_width="2dp"
+    android:layout_height="20dp"
+    android:layout_marginLeft="12dp"
+    android:background="@android:color/transparent" />
+
+  <ImageView
+    android:id="@+id/item_icon"
+    android:layout_width="20dp"
+    android:layout_height="20dp"
+    android:layout_marginLeft="12dp"
+    android:scaleType="fitCenter" />
+
+  <TextView
+    android:id="@+id/item_name"
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:layout_marginLeft="12dp"
+    android:layout_marginRight="16dp"
+    android:layout_weight="1"
+    android:ellipsize="end"
+    android:singleLine="true"
+    android:textColor="?attr/foreground"
+    android:textSize="15sp" />
+
+</merge>

@@ -11,8 +11,9 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Button;
-import android.widget.RelativeLayout;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import static android.provider.Settings.*;
@@ -25,61 +26,67 @@ public class PermissionManager {
     private final Activity activity;
     private final Dialog permissionDialog;
 
-    @SuppressLint("SetTextI18n")
-    public PermissionManager(Activity activity) {
+    public PermissionManager(Activity activity, int dialogTheme) {
 
         this.activity = activity;
 
-        permissionDialog = new Dialog(this.activity);
+        final int pad = Ui.dp(activity, 20);
+        final int gap = Ui.dp(activity, 4);
+
+        permissionDialog = new Dialog(this.activity, dialogTheme);
         permissionDialog.setCancelable(false);
-        permissionDialog.setTitle("Permission Request");
+        permissionDialog.setTitle("Permission request");
 
-        RelativeLayout.LayoutParams layoutParams =
-                new RelativeLayout.LayoutParams(
-                        RelativeLayout.LayoutParams.MATCH_PARENT,
-                        RelativeLayout.LayoutParams.MATCH_PARENT
-                );
-        final RelativeLayout relativeLayout = new RelativeLayout(this.activity);
-        relativeLayout.setLayoutParams(layoutParams);
-
-        layoutParams = new RelativeLayout.LayoutParams(
-                RelativeLayout.LayoutParams.MATCH_PARENT,
-                RelativeLayout.LayoutParams.WRAP_CONTENT
-        );
+        final LinearLayout layout = new LinearLayout(this.activity);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(pad, pad, pad, pad);
+        layout.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
 
         final TextView text = new TextView(this.activity);
         text.setId(textId);
-        text.setLayoutParams(layoutParams);
-        relativeLayout.addView(text);
+        text.setTextSize(15);
+        text.setTextColor(Ui.color(this.activity, R.attr.textSecondary));
+        text.setLineSpacing(Ui.dp(this.activity, 4), 1f);
+        text.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        layout.addView(text);
 
-        layoutParams = new RelativeLayout.LayoutParams(
-                RelativeLayout.LayoutParams.WRAP_CONTENT,
-                RelativeLayout.LayoutParams.WRAP_CONTENT
-        );
-        layoutParams.addRule(RelativeLayout.ALIGN_PARENT_RIGHT, RelativeLayout.TRUE);
-        layoutParams.addRule(RelativeLayout.BELOW, textId);
-
-        final Button grant = new Button(this.activity);
-        grant.setLayoutParams(layoutParams);
-        grant.setText("Grant");
-        grant.setId(grantId);
-        relativeLayout.addView(grant);
-
-        layoutParams = new RelativeLayout.LayoutParams(
-                RelativeLayout.LayoutParams.WRAP_CONTENT,
-                RelativeLayout.LayoutParams.WRAP_CONTENT
-        );
-        layoutParams.addRule(RelativeLayout.BELOW, textId);
-        layoutParams.addRule(RelativeLayout.LEFT_OF, grantId);
+        final LinearLayout buttonRow = new LinearLayout(this.activity);
+        buttonRow.setOrientation(LinearLayout.HORIZONTAL);
+        final LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        rowParams.topMargin = Ui.dp(this.activity, 16);
+        buttonRow.setLayoutParams(rowParams);
 
         final Button deny = new Button(this.activity);
-        deny.setLayoutParams(layoutParams);
-        deny.setText("Deny");
-        deny.setOnClickListener((v) -> permissionDialog.dismiss());
         deny.setId(cancelId);
-        relativeLayout.addView(deny);
+        deny.setText("Deny");
+        deny.setTextSize(15);
+        deny.setTextColor(Ui.color(this.activity, R.attr.textSecondary));
+        final LinearLayout.LayoutParams denyParams = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        denyParams.rightMargin = gap;
+        deny.setLayoutParams(denyParams);
+        deny.setOnClickListener((v) -> permissionDialog.dismiss());
+        buttonRow.addView(deny);
 
-        permissionDialog.setContentView(relativeLayout);
+        final Button grant = new Button(this.activity);
+        grant.setId(grantId);
+        grant.setText("Grant");
+        grant.setTextSize(15);
+        Ui.applyPrimary(grant);
+        final LinearLayout.LayoutParams grantParams = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        grantParams.leftMargin = gap;
+        grant.setLayoutParams(grantParams);
+        buttonRow.addView(grant);
+
+        layout.addView(buttonRow);
+        permissionDialog.setContentView(layout);
     }
 
     public boolean havePermission(String permission) {
@@ -104,6 +111,7 @@ public class PermissionManager {
         return true;
     }
 
+    @SuppressLint("SetTextI18n")
     public boolean getPermission(String permission, String description, boolean cancelable) {
         if (havePermission(permission))
             return true;

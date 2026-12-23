@@ -243,7 +243,7 @@ public class FileOperation {
 
     public static String getReadableMemorySize(long size) {
         if (size <= 1000L) {
-            return size + "B";
+            return size + " B";
         }
         String unit = "B";
         final String[] units = {"KB", "MB", "GB", "TB", "PB"};
@@ -253,7 +253,7 @@ public class FileOperation {
             unit = units[unitJump];
         }
         float sizeWithPoint = size / 100f;
-        return sizeWithPoint + unit;
+        return sizeWithPoint + " " + unit;
     }
 
     /**
@@ -280,7 +280,7 @@ public class FileOperation {
             }
             return hex.toString();
         } catch (NoSuchAlgorithmException e) {
-            ToastHelper.showShort(context, "No md5 support from device");
+            ToastHelper.showShort(context, "MD5 is not available on this device");
         } catch (FileNotFoundException e) {
             // should not happen,
             // file must exist before invoking this method

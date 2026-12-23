@@ -1,42 +1,45 @@
 <?xml version="1.0" encoding="utf-8"?>
-<RelativeLayout
-  xmlns:a="http://schemas.android.com/apk/res/android"
+<LinearLayout
+  xmlns:android="http://schemas.android.com/apk/res/android"
   xmlns:tools="http://schemas.android.com/tools"
-  a:layout_width="match_parent"
-  a:layout_height="match_parent"
-  a:orientation="vertical"
-  a:padding="5dp">
+  android:layout_width="match_parent"
+  android:layout_height="wrap_content"
+  android:orientation="vertical"
+  android:padding="20dp"
+  tools:ignore="HardcodedText">
 
   <EditText
-    a:id="@+id/new_name"
-    a:layout_width="match_parent"
-    a:layout_height="wrap_content"
-    a:layout_alignParentTop="true"
-    a:hint="Enter new name"
+    android:id="@+id/new_name"
     style="@style/editTextStyle"
-    tools:ignore="HardcodedText"
-    a:inputType="text"
-    a:singleLine="true"
-    tools:targetApi="cupcake"/>
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:hint="New name"
+    android:inputType="text"
+    android:singleLine="true" />
 
-  <Button
-    a:id="@+id/rename_cancel"
-    a:layout_width="wrap_content"
-    a:layout_height="wrap_content"
-    a:layout_below="@id/new_name"
-    a:layout_toLeftOf="@id/rename_rename"
-    a:text="Cancel"
-    tools:ignore="HardcodedText,RtlHardcoded"
-    style="@style/buttonStyle"/>
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="16dp"
+    android:gravity="right"
+    android:orientation="horizontal"
+    tools:ignore="RtlHardcoded">
 
-  <Button
-    a:id="@+id/rename_rename"
-    a:layout_width="wrap_content"
-    a:layout_height="wrap_content"
-    a:layout_below="@id/new_name"
-    a:layout_alignParentRight="true"
-    a:text="Rename"
-    tools:ignore="HardcodedText,RtlHardcoded"
-    style="@style/buttonStyle"/>
+    <Button
+      android:id="@+id/rename_cancel"
+      style="@style/barButtonStyle"
+      android:layout_width="wrap_content"
+      android:layout_height="44dp"
+      android:text="Cancel"
+      android:textColor="?attr/textSecondary" />
 
-</RelativeLayout>
+    <Button
+      android:id="@+id/rename_rename"
+      style="@style/primaryButtonStyle"
+      android:layout_width="wrap_content"
+      android:layout_height="44dp"
+      android:layout_marginLeft="8dp"
+      android:text="Rename" />
+  </LinearLayout>
+
+</LinearLayout>

@@ -24,7 +24,8 @@ Features
 - Multi-share function
 - File/folder path copying
 - Minimum permissions
-- System/Light/Dark/AMOLED Theme toggle
+- AMOLED-first interface with monochrome line icons and one amber accent
+- AMOLED (default), Dark, Light and System Theme toggle
 - MD5 checksum generation and verification
 
 Issues

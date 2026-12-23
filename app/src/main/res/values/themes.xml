@@ -1,72 +1,165 @@
 <resources>
 
-  <attr name="background"/>
-  <attr name="foreground"/>
-  <attr name="buttonBackground"/>
-  <attr name="topbarbg"/>
+  <!-- Palette for the current theme. Surfaces stay neutral; amber is the one accent. -->
+  <attr name="background" format="color" />
+  <attr name="foreground" format="color" />
+  <attr name="textSecondary" format="color" />
+  <attr name="textMuted" format="color" />
+  <attr name="accent" format="color" />
+  <attr name="danger" format="color" />
+  <attr name="topbarbg" format="color" />
+  <attr name="primaryButtonText" format="color" />
+
+  <attr name="buttonBackground" format="reference" />
+  <attr name="primaryButtonBackground" format="reference" />
+  <attr name="inputBackground" format="reference" />
+  <attr name="panelBackground" format="reference" />
+  <attr name="ghostBackground" format="reference" />
+  <attr name="rowSelectedBackground" format="reference" />
 
   <style name="app_theme.default" parent="@android:style/Theme.Light.NoTitleBar">
-    <item name="background">#2C2C2C</item>
-    <item name="foreground">#EDEDED</item>
-    <item name="buttonBackground">#5F5F5F</item>
-    <item name="topbarbg">#3c3c3c</item>
+    <item name="background">#121211</item>
+    <item name="foreground">#F2EEE6</item>
+    <item name="textSecondary">#B0AAA0</item>
+    <item name="textMuted">#8A8479</item>
+    <item name="accent">#F2A93B</item>
+    <item name="danger">#E5484D</item>
+    <item name="topbarbg">#121211</item>
+    <item name="primaryButtonText">#121211</item>
+    <item name="buttonBackground">@drawable/bg_button_dark</item>
+    <item name="primaryButtonBackground">@drawable/bg_button_primary_dark</item>
+    <item name="inputBackground">@drawable/bg_input_dark</item>
+    <item name="panelBackground">@drawable/bg_panel_dark</item>
+    <item name="ghostBackground">@drawable/bg_ghost_dark</item>
+    <item name="rowSelectedBackground">@drawable/bg_row_selected_dark</item>
 
-    <item name="android:background">@android:color/transparent</item>
+    <item name="android:windowBackground">#121211</item>
     <item name="android:colorForeground">?attr/foreground</item>
     <item name="android:textColor">?attr/foreground</item>
     <item name="android:buttonStyle">@style/buttonStyle</item>
-    <item name="android:textSize">16sp</item>
-  </style>
-
-  <style name="buttonStyle" parent="@android:style/Widget.Button">
-    <item name="android:padding">10dp</item>
-    <item name="android:layout_margin">2dp</item>
-    <item name="android:textColor">?attr/foreground</item>
-    <item name="android:background">?attr/buttonBackground</item>
-  </style>
-
-  <style name="editTextStyle" parent="@android:style/Widget.EditText">
-    <item name="android:textColor">?attr/background</item>
-    <item name="android:background">?attr/foreground</item>
-    <item name="android:padding">7dp</item>
-    <item name="android:textColorHint">?attr/background</item>
-    <item name="android:layout_margin">2dp</item>
-  </style>
-
-  <style name="app_theme.dialog" parent="@android:style/Theme.Dialog">
-    <item name="background">#2C2C2C</item>
-    <item name="foreground">#EDEDED</item>
-    <item name="android:windowBackground">?attr/background</item>
-    <item name="android:colorForeground">?attr/foreground</item>
-    <item name="android:textColor">?attr/foreground</item>
-  </style>
-
-  <style name="app_theme.dialog.light" parent="app_theme.dialog">
-    <item name="background">#F0F0F0</item>
-    <item name="foreground">#313131</item>
+    <item name="android:textSize">15sp</item>
   </style>
 
   <style name="app_theme.light" parent="app_theme.default">
-    <item name="background">#F0F0F0</item>
-    <item name="foreground">#313131</item>
-    <item name="buttonBackground">#D2D2D2</item>
-    <item name="topbarbg">#EcEcEc</item>
+    <item name="background">#FAF9F6</item>
+    <item name="foreground">#1B1A17</item>
+    <item name="textSecondary">#57534B</item>
+    <item name="textMuted">#6E695F</item>
+    <item name="accent">#9A5B00</item>
+    <item name="danger">#B3261E</item>
+    <item name="topbarbg">#FAF9F6</item>
+    <item name="primaryButtonText">#FAF9F6</item>
+    <item name="buttonBackground">@drawable/bg_button_light</item>
+    <item name="primaryButtonBackground">@drawable/bg_button_primary_light</item>
+    <item name="inputBackground">@drawable/bg_input_light</item>
+    <item name="panelBackground">@drawable/bg_panel_light</item>
+    <item name="ghostBackground">@drawable/bg_ghost_light</item>
+    <item name="rowSelectedBackground">@drawable/bg_row_selected_light</item>
+    <item name="android:windowBackground">#FAF9F6</item>
   </style>
 
-  <!-- Pure black AMOLED theme: true #000000 surfaces to save power on OLED panels. -->
   <style name="app_theme.amoled" parent="app_theme.default">
     <item name="background">#000000</item>
-    <item name="foreground">#EDEDED</item>
-    <item name="buttonBackground">#1A1A1A</item>
+    <item name="foreground">#F2EEE6</item>
+    <item name="textSecondary">#B0AAA0</item>
+    <item name="textMuted">#7F7A70</item>
+    <item name="accent">#F2A93B</item>
+    <item name="danger">#E5484D</item>
     <item name="topbarbg">#000000</item>
-    <item name="android:windowBackground">@android:color/black</item>
+    <item name="primaryButtonText">#000000</item>
+    <item name="buttonBackground">@drawable/bg_button_amoled</item>
+    <item name="primaryButtonBackground">@drawable/bg_button_primary_amoled</item>
+    <item name="inputBackground">@drawable/bg_input_amoled</item>
+    <item name="panelBackground">@drawable/bg_panel_amoled</item>
+    <item name="ghostBackground">@drawable/bg_ghost_amoled</item>
+    <item name="rowSelectedBackground">@drawable/bg_row_selected_amoled</item>
+    <item name="android:windowBackground">#000000</item>
+  </style>
+
+  <style name="buttonStyle" parent="@android:style/Widget.Button">
+    <item name="android:paddingLeft">16dp</item>
+    <item name="android:paddingRight">16dp</item>
+    <item name="android:paddingTop">12dp</item>
+    <item name="android:paddingBottom">12dp</item>
+    <item name="android:textSize">14sp</item>
+    <item name="android:textColor">?attr/foreground</item>
+    <item name="android:background">?attr/buttonBackground</item>
+    <item name="android:minHeight">44dp</item>
+    <item name="android:minWidth">0dp</item>
+    <item name="android:gravity">center</item>
+    <item name="android:stateListAnimator">@null</item>
+    <item name="android:elevation">0dp</item>
+  </style>
+
+  <style name="primaryButtonStyle" parent="buttonStyle">
+    <item name="android:background">?attr/primaryButtonBackground</item>
+    <item name="android:textColor">?attr/primaryButtonText</item>
+  </style>
+
+  <style name="barButtonStyle" parent="buttonStyle">
+    <item name="android:background">?attr/ghostBackground</item>
+    <item name="android:textColor">?attr/foreground</item>
+    <item name="android:paddingLeft">8dp</item>
+    <item name="android:paddingRight">8dp</item>
+  </style>
+
+  <style name="menuItemStyle" parent="barButtonStyle">
+    <item name="android:gravity">left|center_vertical</item>
+    <item name="android:paddingLeft">12dp</item>
+    <item name="android:paddingRight">12dp</item>
+  </style>
+
+  <style name="iconButtonStyle">
+    <item name="android:background">?attr/ghostBackground</item>
+    <item name="android:padding">12dp</item>
+    <item name="android:scaleType">fitCenter</item>
+    <item name="android:minWidth">0dp</item>
+    <item name="android:minHeight">0dp</item>
+    <item name="android:stateListAnimator">@null</item>
+    <item name="android:elevation">0dp</item>
+  </style>
+
+  <style name="editTextStyle" parent="@android:style/Widget.EditText">
+    <item name="android:background">?attr/inputBackground</item>
+    <item name="android:textColor">?attr/foreground</item>
+    <item name="android:textColorHint">?attr/textMuted</item>
+    <item name="android:textSize">15sp</item>
+    <item name="android:paddingLeft">12dp</item>
+    <item name="android:paddingRight">12dp</item>
+    <item name="android:paddingTop">10dp</item>
+    <item name="android:paddingBottom">10dp</item>
+    <item name="android:minHeight">44dp</item>
+    <item name="android:gravity">center_vertical</item>
+  </style>
+
+  <style name="app_theme.dialog" parent="@android:style/Theme.Dialog">
+    <item name="background">#1A1917</item>
+    <item name="foreground">#F2EEE6</item>
+    <item name="android:windowBackground">@drawable/bg_panel_dark</item>
+    <item name="android:colorForeground">#F2EEE6</item>
+    <item name="android:textColor">#F2EEE6</item>
+    <item name="android:textColorPrimary">#F2EEE6</item>
+    <item name="android:textColorSecondary">#B0AAA0</item>
   </style>
 
   <style name="app_theme.dialog.amoled" parent="app_theme.dialog">
-    <item name="background">#000000</item>
-    <item name="foreground">#EDEDED</item>
-    <item name="buttonBackground">#1A1A1A</item>
-    <item name="topbarbg">#000000</item>
+    <item name="background">#0D0C0B</item>
+    <item name="foreground">#F2EEE6</item>
+    <item name="android:windowBackground">@drawable/bg_panel_amoled</item>
+    <item name="android:colorForeground">#F2EEE6</item>
+    <item name="android:textColor">#F2EEE6</item>
+    <item name="android:textColorPrimary">#F2EEE6</item>
+    <item name="android:textColorSecondary">#B0AAA0</item>
+  </style>
+
+  <style name="app_theme.dialog.light" parent="app_theme.dialog">
+    <item name="background">#FFFFFF</item>
+    <item name="foreground">#1B1A17</item>
+    <item name="android:windowBackground">@drawable/bg_panel_light</item>
+    <item name="android:colorForeground">#1B1A17</item>
+    <item name="android:textColor">#1B1A17</item>
+    <item name="android:textColorPrimary">#1B1A17</item>
+    <item name="android:textColorSecondary">#57534B</item>
   </style>
 
 </resources>

@@ -2,8 +2,8 @@
 <manifest xmlns:a="http://schemas.android.com/apk/res/android"
   xmlns:tools="http://schemas.android.com/tools"
   package="com.martinmimigames.simplefileexplorer"
-  a:versionCode="22"
-  a:versionName="4.20.0">
+  a:versionCode="23"
+  a:versionName="4.21.0">
 
   <uses-permission a:name="android.permission.WRITE_EXTERNAL_STORAGE" />
   <uses-permission a:name="android.permission.READ_EXTERNAL_STORAGE" />
@@ -16,7 +16,7 @@
     a:label="Mini File Explorer"
     a:requestLegacyExternalStorage="true"
     a:resizeableActivity="true"
-    a:theme="@style/app_theme.default"
+    a:theme="@style/app_theme.amoled"
     tools:targetApi="n">
 
     <provider

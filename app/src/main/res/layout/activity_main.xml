@@ -1,258 +1,311 @@
 <?xml version="1.0" encoding="utf-8"?>
-<RelativeLayout
-  xmlns:a="http://schemas.android.com/apk/res/android"
+<LinearLayout
+  xmlns:android="http://schemas.android.com/apk/res/android"
   xmlns:tools="http://schemas.android.com/tools"
-  a:layout_width="match_parent"
-  a:layout_height="match_parent"
-  a:orientation="vertical"
-  a:background="?attr/background">
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="?attr/background"
+  android:orientation="vertical"
+  tools:ignore="HardcodedText">
 
-  <RelativeLayout
-    a:id="@+id/header"
-    a:layout_width="match_parent"
-    a:layout_height="wrap_content"
-    a:layout_alignParentLeft="true"
-    a:layout_alignParentTop="true"
-    a:layout_gravity="start"
-    a:background="?attr/topbarbg"
-    a:orientation="horizontal"
-    tools:ignore="RtlHardcoded">
-
-    <Button
-      a:id="@+id/back_button"
-      a:layout_width="wrap_content"
-      a:layout_height="wrap_content"
-      a:layout_alignParentLeft="true"
-      a:layout_alignParentTop="true"
-      a:padding="10dp"
-      a:text=" &lt;- "
-      a:textSize="30sp"
-      tools:ignore="HardcodedText"/>
-
-    <Button
-      a:id="@+id/menu_button"
-      a:layout_width="wrap_content"
-      a:layout_height="wrap_content"
-      a:layout_alignParentTop="true"
-      a:layout_alignParentRight="true"
-      a:padding="10dp"
-      a:text=" ||| "
-      a:textSize="30sp"
-      tools:ignore="HardcodedText"/>
-
-    <TextView
-      a:id="@+id/title"
-      a:layout_width="match_parent"
-      a:layout_height="wrap_content"
-      a:layout_alignParentTop="true"
-      a:paddingLeft="5dp"
-      a:paddingRight="5dp"
-      a:layout_toLeftOf="@id/menu_button"
-      a:layout_toRightOf="@id/back_button"
-      a:background="@android:color/transparent"
-      a:ellipsize="start"
-      a:singleLine="true"
-      a:textSize="20sp"/>
-
-    <EditText
-      a:id="@+id/filter"
-      style="@style/editTextStyle"
-      a:layout_width="match_parent"
-      a:layout_height="wrap_content"
-      a:singleLine="true"
-      a:padding="0dp"
-      a:layout_below="@id/title"
-      a:layout_toLeftOf="@id/menu_button"
-      a:layout_toRightOf="@id/back_button"
-      a:layout_alignBottom="@id/back_button"
-      a:hint="filter text"
-      tools:ignore="HardcodedText"/>
-
-
-  </RelativeLayout>
-
-  <ScrollView
-    a:layout_width="match_parent"
-    a:layout_height="match_parent"
-    a:layout_below="@id/header">
+  <LinearLayout
+    android:id="@+id/header"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="?attr/topbarbg"
+    android:orientation="vertical">
 
     <LinearLayout
-      a:id="@+id/list"
-      a:layout_width="match_parent"
-      a:layout_height="wrap_content"
-      a:orientation="vertical"
-      a:padding="6dp"/>
-  </ScrollView>
+      android:layout_width="match_parent"
+      android:layout_height="56dp"
+      android:gravity="center_vertical"
+      android:orientation="horizontal"
+      android:paddingLeft="4dp"
+      android:paddingRight="4dp">
 
-  <LinearLayout
-    a:id="@+id/drive_list"
-    a:layout_width="match_parent"
-    a:layout_height="wrap_content"
-    a:layout_below="@id/header"
-    a:orientation="vertical"
-    a:padding="6dp"/>
+      <ImageButton
+        android:id="@+id/back_button"
+        style="@style/iconButtonStyle"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:contentDescription="Back"
+        android:src="@drawable/ic_back" />
 
-  <LinearLayout
-    a:id="@+id/menu_list"
-    a:layout_width="wrap_content"
-    a:layout_height="wrap_content"
-    a:layout_below="@id/header"
-    a:layout_alignParentRight="true"
-    a:orientation="vertical"
-    tools:ignore="RtlHardcoded">
+      <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginLeft="4dp"
+        android:layout_marginRight="4dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
 
-    <Button
-        a:id="@+id/menu_toggle_theme"
-        a:layout_width="match_parent"
-        a:layout_height="wrap_content"
-        tools:ignore="HardcodedText"/>
+        <TextView
+          android:id="@+id/title"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:ellipsize="end"
+          android:fontFamily="sans-serif-medium"
+          android:singleLine="true"
+          android:textColor="?attr/foreground"
+          android:textSize="18sp" />
 
-    <Button
-      a:id="@+id/menu_toggle_hidden"
-      a:layout_width="match_parent"
-      a:layout_height="wrap_content"
-      a:text="Toggle hidden"
-      tools:ignore="HardcodedText"/>
+        <TextView
+          android:id="@+id/path"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="2dp"
+          android:ellipsize="middle"
+          android:singleLine="true"
+          android:textColor="?attr/textMuted"
+          android:textSize="12sp" />
+      </LinearLayout>
 
-    <Button
-      a:id="@+id/menu_sorter"
-      a:layout_width="match_parent"
-      a:layout_height="wrap_content"
-      tools:ignore="HardcodedText"/>
+      <ImageButton
+        android:id="@+id/menu_button"
+        style="@style/iconButtonStyle"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:contentDescription="Menu"
+        android:src="@drawable/ic_menu" />
+    </LinearLayout>
 
-    <Button
-      a:id="@+id/menu_create_new_directory"
-      a:layout_width="match_parent"
-      a:layout_height="wrap_content"
-      a:text="New folder"
-      tools:ignore="HardcodedText"/>
-
-    <Button
-      a:id="@+id/menu_quick_switch"
-      a:layout_width="match_parent"
-      a:layout_height="wrap_content"
-      a:text="Switch drive menu"
-      tools:ignore="HardcodedText"/>
-
+    <EditText
+      android:id="@+id/filter"
+      style="@style/editTextStyle"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginLeft="16dp"
+      android:layout_marginRight="16dp"
+      android:layout_marginBottom="12dp"
+      android:hint="Filter files"
+      android:inputType="text"
+      android:singleLine="true" />
   </LinearLayout>
 
   <LinearLayout
-    a:id="@+id/quick_selection"
-    a:layout_width="wrap_content"
-    a:layout_height="wrap_content"
-    a:layout_below="@id/header"
-    a:layout_alignParentRight="true"
-    a:orientation="vertical"
-    tools:ignore="RtlHardcoded">
+    android:id="@+id/quick_selection"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginLeft="8dp"
+    android:layout_marginRight="8dp"
+    android:layout_marginTop="4dp"
+    android:background="?attr/panelBackground"
+    android:orientation="horizontal"
+    android:padding="4dp"
+    android:visibility="gone">
 
     <Button
-      a:id="@+id/select_all"
-      a:layout_width="match_parent"
-      a:layout_height="wrap_content"
-      a:text="Select all"
-      tools:ignore="HardcodedText"/>
+      android:id="@+id/select_all"
+      style="@style/barButtonStyle"
+      android:layout_width="0dp"
+      android:layout_height="44dp"
+      android:layout_weight="1"
+      android:text="Select all" />
 
     <Button
-      a:id="@+id/invert_select_all"
-      a:layout_width="match_parent"
-      a:layout_height="wrap_content"
-      a:text="Invert select all"
-      tools:ignore="HardcodedText"/>
+      android:id="@+id/invert_select_all"
+      style="@style/barButtonStyle"
+      android:layout_width="0dp"
+      android:layout_height="44dp"
+      android:layout_weight="1"
+      android:text="Invert" />
 
     <Button
-      a:id="@+id/share_selected"
-      a:layout_width="match_parent"
-      a:layout_height="wrap_content"
-      a:text="Share selected"
-      tools:ignore="HardcodedText"/>
-
+      android:id="@+id/share_selected"
+      style="@style/barButtonStyle"
+      android:layout_width="0dp"
+      android:layout_height="44dp"
+      android:layout_weight="1"
+      android:text="Share" />
   </LinearLayout>
 
-  <LinearLayout
-    a:id="@+id/single_select_operation"
-    a:layout_width="wrap_content"
-    a:layout_height="wrap_content"
-    a:layout_above="@id/select_operation"
-    a:layout_centerInParent="true"
-    a:orientation="horizontal">
+  <FrameLayout
+    android:id="@+id/content"
+    android:layout_width="match_parent"
+    android:layout_height="0dp"
+    android:layout_weight="1">
 
-    <Button
-      a:id="@+id/single_select_rename"
-      a:layout_width="wrap_content"
-      a:layout_height="wrap_content"
-      a:text="Rename"
-      tools:ignore="HardcodedText"/>
+    <ScrollView
+      android:id="@+id/list_scroll"
+      android:layout_width="match_parent"
+      android:layout_height="match_parent"
+      android:fillViewport="true"
+      android:scrollbars="vertical">
 
-    <Button
-      a:id="@+id/single_select_copy_path"
-      a:layout_width="wrap_content"
-      a:layout_height="wrap_content"
-      a:text="Copy Path"
-      tools:ignore="HardcodedText"/>
+      <LinearLayout
+        android:id="@+id/list"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingLeft="8dp"
+        android:paddingRight="8dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="24dp" />
+    </ScrollView>
 
-  </LinearLayout>
+    <LinearLayout
+      android:id="@+id/drive_list"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_gravity="top"
+      android:layout_marginLeft="8dp"
+      android:layout_marginRight="8dp"
+      android:layout_marginTop="4dp"
+      android:background="?attr/panelBackground"
+      android:orientation="vertical"
+      android:padding="6dp"
+      android:visibility="gone" />
 
-  <LinearLayout
-    a:id="@+id/select_operation"
-    a:layout_width="wrap_content"
-    a:layout_height="wrap_content"
-    a:layout_alignParentBottom="true"
-    a:layout_centerInParent="true"
-    a:orientation="horizontal"
-    a:padding="6dp">
+    <LinearLayout
+      android:id="@+id/menu_list"
+      android:layout_width="240dp"
+      android:layout_height="wrap_content"
+      android:layout_gravity="top|right"
+      android:layout_marginRight="8dp"
+      android:layout_marginTop="4dp"
+      android:background="?attr/panelBackground"
+      android:orientation="vertical"
+      android:padding="6dp"
+      android:visibility="gone"
+      tools:ignore="RtlHardcoded">
 
-    <Button
-      a:id="@+id/select_cut"
-      a:layout_width="wrap_content"
-      a:layout_height="wrap_content"
-      a:text="Cut"
-      tools:ignore="HardcodedText"/>
+      <Button
+        android:id="@+id/menu_toggle_theme"
+        style="@style/menuItemStyle"
+        android:layout_width="match_parent"
+        android:layout_height="44dp" />
 
-    <Button
-      a:id="@+id/select_copy"
-      a:layout_width="wrap_content"
-      a:layout_height="wrap_content"
-      a:text="Copy"
-      tools:ignore="HardcodedText"/>
+      <Button
+        android:id="@+id/menu_toggle_hidden"
+        style="@style/menuItemStyle"
+        android:layout_width="match_parent"
+        android:layout_height="44dp" />
 
-    <Button
-      a:id="@+id/select_delete"
-      a:layout_width="wrap_content"
-      a:layout_height="wrap_content"
-      a:text="Delete"
-      tools:ignore="HardcodedText"/>
+      <Button
+        android:id="@+id/menu_sorter"
+        style="@style/menuItemStyle"
+        android:layout_width="match_parent"
+        android:layout_height="44dp" />
 
-    <Button
-      a:id="@+id/select_cancel"
-      a:layout_width="wrap_content"
-      a:layout_height="wrap_content"
-      a:text="Cancel"
-      tools:ignore="HardcodedText"/>
+      <Button
+        android:id="@+id/menu_create_new_directory"
+        style="@style/menuItemStyle"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:text="New folder" />
 
-  </LinearLayout>
+      <Button
+        android:id="@+id/menu_quick_switch"
+        style="@style/menuItemStyle"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:text="Switch storage" />
+    </LinearLayout>
 
-  <LinearLayout
-    a:id="@+id/paste_operation"
-    a:layout_width="wrap_content"
-    a:layout_height="wrap_content"
-    a:layout_alignParentBottom="true"
-    a:layout_centerInParent="true"
-    a:orientation="horizontal"
-    a:padding="6dp">
+    <LinearLayout
+      android:id="@+id/single_select_operation"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_gravity="bottom|center_horizontal"
+      android:layout_marginBottom="72dp"
+      android:background="?attr/panelBackground"
+      android:orientation="horizontal"
+      android:padding="4dp"
+      android:visibility="gone">
 
-    <Button
-      a:id="@+id/paste_paste"
-      a:layout_width="wrap_content"
-      a:layout_height="wrap_content"
-      a:text="Paste"
-      tools:ignore="HardcodedText"/>
+      <Button
+        android:id="@+id/single_select_rename"
+        style="@style/barButtonStyle"
+        android:layout_width="wrap_content"
+        android:layout_height="44dp"
+        android:text="Rename" />
 
-    <Button
-      a:id="@+id/paste_cancel"
-      a:layout_width="wrap_content"
-      a:layout_height="wrap_content"
-      a:text="Cancel"
-      tools:ignore="HardcodedText"/>
+      <Button
+        android:id="@+id/single_select_copy_path"
+        style="@style/barButtonStyle"
+        android:layout_width="wrap_content"
+        android:layout_height="44dp"
+        android:text="Copy path" />
+    </LinearLayout>
 
-  </LinearLayout>
-</RelativeLayout>
+    <LinearLayout
+      android:id="@+id/select_operation"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_gravity="bottom"
+      android:layout_marginLeft="8dp"
+      android:layout_marginRight="8dp"
+      android:layout_marginBottom="8dp"
+      android:background="?attr/panelBackground"
+      android:orientation="horizontal"
+      android:padding="4dp"
+      android:visibility="gone">
+
+      <Button
+        android:id="@+id/select_cut"
+        style="@style/barButtonStyle"
+        android:layout_width="0dp"
+        android:layout_height="44dp"
+        android:layout_weight="1"
+        android:text="Cut" />
+
+      <Button
+        android:id="@+id/select_copy"
+        style="@style/barButtonStyle"
+        android:layout_width="0dp"
+        android:layout_height="44dp"
+        android:layout_weight="1"
+        android:text="Copy" />
+
+      <Button
+        android:id="@+id/select_delete"
+        style="@style/barButtonStyle"
+        android:layout_width="0dp"
+        android:layout_height="44dp"
+        android:layout_weight="1"
+        android:text="Delete"
+        android:textColor="?attr/danger" />
+
+      <Button
+        android:id="@+id/select_cancel"
+        style="@style/barButtonStyle"
+        android:layout_width="0dp"
+        android:layout_height="44dp"
+        android:layout_weight="1"
+        android:text="Cancel"
+        android:textColor="?attr/textSecondary" />
+    </LinearLayout>
+
+    <LinearLayout
+      android:id="@+id/paste_operation"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_gravity="bottom"
+      android:layout_marginLeft="8dp"
+      android:layout_marginRight="8dp"
+      android:layout_marginBottom="8dp"
+      android:background="?attr/panelBackground"
+      android:orientation="horizontal"
+      android:padding="4dp"
+      android:visibility="gone">
+
+      <Button
+        android:id="@+id/paste_cancel"
+        style="@style/barButtonStyle"
+        android:layout_width="0dp"
+        android:layout_height="44dp"
+        android:layout_weight="1"
+        android:text="Cancel"
+        android:textColor="?attr/textSecondary" />
+
+      <Button
+        android:id="@+id/paste_paste"
+        style="@style/primaryButtonStyle"
+        android:layout_width="0dp"
+        android:layout_height="44dp"
+        android:layout_weight="1"
+        android:text="Paste" />
+    </LinearLayout>
+  </FrameLayout>
+
+</LinearLayout>

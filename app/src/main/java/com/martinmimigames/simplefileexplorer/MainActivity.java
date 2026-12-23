@@ -6,14 +6,16 @@ import android.app.Activity;
 import android.app.Dialog;
 import android.content.Intent;
 import android.content.res.Configuration;
-import android.content.res.Resources;
-import android.graphics.Color;
+import android.graphics.PorterDuff;
+import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Looper;
 import android.os.StatFs;
 import android.text.Editable;
 import android.text.TextWatcher;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.*;
 import com.martinmimigames.simplefileexplorer.layout.DeleteConfirmationDialogContainer;
@@ -39,7 +41,6 @@ import static android.Manifest.permission.WRITE_EXTERNAL_STORAGE;
 public class MainActivity extends Activity {
     private static final int ONGOING_OPERATION_ID = Integer.MAX_VALUE;
     private static final int LOADING_VIEW_ID = Integer.MAX_VALUE - 1;
-    private static final int HIGHLIGHT_COLOR = 0xFF00A4C9;
     private final ShortTabOnButton shortTabOnButton;
     private final LongPressOnButton longPressOnButton;
     private final ArrayList<File> currentSelectedFiles;
@@ -52,7 +53,6 @@ public class MainActivity extends Activity {
     private final AtomicInteger operationCount = new AtomicInteger(0);
     private int detailsRequestId;
     private LinearLayout mainListView;
-    private int width;
     private boolean isCutElseCopy;
     private PermissionManager permissionManager;
     private Dialog openListDialog;
@@ -110,13 +110,13 @@ public class MainActivity extends Activity {
         allowHiddenFileDisplay = save.getBoolean(Preferences.TOGGLE_HIDDEN_KEY, false);
         currentState.sorterName = save.getString(Preferences.SORTER_KEY, AppState.Sorters.DESCENDING_CHARACTER_SORTER_TAG);
         currentState.sorterAscending = save.getBoolean(Preferences.SORTER_FLIP, true);
-        currentState.theme = save.getInt(Preferences.THEME_KEY, (Build.VERSION.SDK_INT >= Build.VERSION_CODES.FROYO) ? AppState.Theme.SYSTEM_THEME : AppState.Theme.DARK_THEME);
+        currentState.theme = save.getInt(Preferences.THEME_KEY, AppState.Theme.AMOLED_THEME);
 
         setTheme(getCurrentTheme());
 
         setContentView(R.layout.activity_main);
 
-        permissionManager = new PermissionManager(this);
+        permissionManager = new PermissionManager(this, getCurrentDialogTheme());
 
         final Intent intent = getIntent();
         final String action = intent == null ? null : intent.getAction();
@@ -129,7 +129,6 @@ public class MainActivity extends Activity {
 
         mainListView = findViewById(R.id.list);
 
-        width = Resources.getSystem().getDisplayMetrics().widthPixels;
         setupUI();
 
         // default app state is idle state
@@ -158,6 +157,31 @@ public class MainActivity extends Activity {
             case AppState.Theme.AMOLED_THEME -> R.style.app_theme_dialog_amoled;
             default -> R.style.app_theme_dialog;
         };
+    }
+
+    private String getFolderTitle(final File folder) {
+        final File primary = Environment.getExternalStorageDirectory();
+        if (primary != null && primary.getAbsolutePath().equals(folder.getAbsolutePath()))
+            return "Internal storage";
+        final File parent = folder.getParentFile();
+        if (parent != null && "/storage".equals(parent.getAbsolutePath())
+                && !"emulated".equals(folder.getName()))
+            return "SD card";
+        final String name = folder.getName();
+        return (name == null || name.isEmpty()) ? folder.getAbsolutePath() : name;
+    }
+
+    private String getSorterLabel() {
+        final String name = switch (currentState.sorterName) {
+            case AppState.Sorters.DESCENDING_MODIFIED_TIME_SORTER_TAG -> "modified";
+            case AppState.Sorters.DESCENDING_FILE_SIZE_TAG -> "size";
+            default -> "name";
+        };
+        return "Sort: " + name + (currentState.sorterAscending ? ", ascending" : ", descending");
+    }
+
+    private static String getHiddenLabel(final boolean shown) {
+        return "Show hidden files: " + (shown ? "on" : "off");
     }
 
     @Override
@@ -262,15 +286,17 @@ public class MainActivity extends Activity {
                                         final String sorterName, final boolean sorterAscending,
                                         final boolean showHidden) {
         final String folderPath = folder.getPath();
+        final String folderTitle = getFolderTitle(folder);
 
         runOnUiThread(() -> {
             mainListView.removeAllViews();
             final TextView titleView = findViewById(R.id.title);
-            if (titleView != null) titleView.setText(folderPath);
+            if (titleView != null) titleView.setText(folderTitle);
+            final TextView pathView = findViewById(R.id.path);
+            if (pathView != null) pathView.setText(folderPath);
 
-            // create process indicator
-            addIdDialog("Loading...", 16, LOADING_VIEW_ID);
-            addIdDialog("cutting/copying/deleting files...", 16, ONGOING_OPERATION_ID);
+            addStatusLabel("Loading", LOADING_VIEW_ID);
+            addStatusLabel("Working on files", ONGOING_OPERATION_ID);
             if (operationCount.get() == 0)
                 setViewVisibility(ONGOING_OPERATION_ID, View.GONE);
         });
@@ -278,9 +304,9 @@ public class MainActivity extends Activity {
         if (folderAccessible(folder)) {
             final File[] items = folder.listFiles((file) -> showHidden || !file.isHidden());
             if (items == null) {
-                addDialog("Access Denied", 16);
+                addMessage("Access denied");
             } else if (items.length == 0) {
-                addDialog("Empty folder!", 16);
+                addMessage("This folder is empty");
             } else {
                 var sorter = switch (sorterName) {
                     case AppState.Sorters.DESCENDING_MODIFIED_TIME_SORTER_TAG ->
@@ -298,49 +324,37 @@ public class MainActivity extends Activity {
 
                 if (Thread.currentThread().isInterrupted()) return false;
 
-                // print folders items
+                // folders first
                 boolean hasFolders = false;
                 for (File item : items) {
                     if (item.isDirectory()) {
-                        if (!hasFolders) {
-                            addDialog("", 10);
-                            hasFolders = true;
-                        }
-                        // if need to update, immediate return to avoid unwanted writing the list from concurrency
                         if (Thread.currentThread().isInterrupted()) return false;
-
                         addDirectory(item);
+                        hasFolders = true;
                     }
                 }
+                if (hasFolders) addGap(12);
 
-                // print file items
-                boolean hasFiles = false;
-                for (File item : items)
+                // files
+                for (File item : items) {
                     if (item.isFile()) {
-                        if (!hasFiles) {
-                            addDialog("", 10);
-                            hasFiles = true;
-                        }
-                        // if need to update, immediate return to avoid unwanted writing the list from concurrency
                         if (Thread.currentThread().isInterrupted()) return false;
-
                         final String fileType = FileProvider.getFileType(item);
                         switch (fileType.split("/")[0]) {
-                            case "image" -> addItem(getImageView(R.drawable.picture), item);
-                            case "video" -> addItem(getImageView(R.drawable.video), item);
-                            case "audio" -> addItem(getImageView(R.drawable.audio), item);
+                            case "image" -> addItem(R.drawable.ic_image, R.attr.textMuted, item);
+                            case "video" -> addItem(R.drawable.ic_video, R.attr.textMuted, item);
+                            case "audio" -> addItem(R.drawable.ic_audio, R.attr.textMuted, item);
                             case "application" -> {
                                 if (fileType.contains("application/octet-stream"))
-                                    addItem(getImageView(R.drawable.unknown), item);
+                                    addItem(R.drawable.ic_unknown, R.attr.textMuted, item);
                                 else
-                                    addItem(getImageView(R.drawable.archive), item);
+                                    addItem(R.drawable.ic_archive, R.attr.textMuted, item);
                             }
-                            case "text" -> addItem(getImageView(R.drawable.file), item);
-                            default -> addItem(getImageView(R.drawable.unknown), item);
+                            case "text" -> addItem(R.drawable.ic_file, R.attr.textMuted, item);
+                            default -> addItem(R.drawable.ic_unknown, R.attr.textMuted, item);
                         }
                     }
-
-                addDialog("", 10);
+                }
 
                 // retrieve folder and driver information
                 if (Build.VERSION.SDK_INT >= 9) {
@@ -349,13 +363,11 @@ public class MainActivity extends Activity {
                         long bytesAvailable = Build.VERSION.SDK_INT >= 18 ?
                                 stat.getBlockSizeLong() * stat.getAvailableBlocksLong() :
                                 (long) stat.getBlockSize() * stat.getAvailableBlocks();
-                        String info = "Available size: " + FileOperation.getReadableMemorySize(bytesAvailable);
+                        String info = FileOperation.getReadableMemorySize(bytesAvailable) + " free";
                         if (Build.VERSION.SDK_INT >= 18) {
-                            bytesAvailable = stat.getTotalBytes();
-                            info += "\nCapacity size: " + FileOperation.getReadableMemorySize(bytesAvailable);
+                            info += " of " + FileOperation.getReadableMemorySize(stat.getTotalBytes());
                         }
-                        // add slight padding
-                        addDialog(info + "\n", 16);
+                        addMetaLabel(info);
                     } catch (RuntimeException ignored) {
                         // some unusual mount points cannot be queried
                     }
@@ -366,8 +378,8 @@ public class MainActivity extends Activity {
         } else {
             // apps are not allowed to access these folders due to permissions in Android 11
             if (folderPath.contains("Android/data") || folderPath.contains("Android/obb")) {
-                addDialog("For android 11 or higher, Android/data and Android/obb is refused access.\n", 16);
-            } else addDialog("Access Denied", 16);
+                addMessage("Android/data and Android/obb are restricted on Android 11 and newer");
+            } else addMessage("Access denied");
         }
 
         removeLoadingIndicator();
@@ -438,18 +450,54 @@ public class MainActivity extends Activity {
         executor.execute(concurrentManager.listFilesAwaitTermination);
     }
 
-    private void addIdDialog(final String dialog, final int textSize, final int id) {
-        final TextView tv = new TextView(this);
-        tv.setText(dialog);
-        tv.setBackgroundColor(Color.TRANSPARENT);
-        tv.setTextSize(textSize);
-        tv.setId(id);
-
-        runOnUiThread(() -> mainListView.addView(tv));
+    private void addStatusLabel(final String text, final int id) {
+        runOnUiThread(() -> {
+            final TextView tv = new TextView(this);
+            tv.setId(id);
+            tv.setText(text);
+            tv.setTextSize(12);
+            tv.setTextColor(Ui.color(this, R.attr.textMuted));
+            final int padH = Ui.dp(this, 12);
+            final int padV = Ui.dp(this, 8);
+            tv.setPadding(padH, padV, padH, padV);
+            mainListView.addView(tv);
+        });
     }
 
-    private void addDialog(final String dialog, final int textSize) {
-        addIdDialog(dialog, textSize, View.NO_ID);
+    private void addMessage(final String text) {
+        runOnUiThread(() -> {
+            final TextView tv = new TextView(this);
+            tv.setText(text);
+            tv.setTextSize(14);
+            tv.setLineSpacing(Ui.dp(this, 4), 1f);
+            tv.setTextColor(Ui.color(this, R.attr.textSecondary));
+            final int padH = Ui.dp(this, 12);
+            final int padV = Ui.dp(this, 16);
+            tv.setPadding(padH, padV, padH, padV);
+            mainListView.addView(tv);
+        });
+    }
+
+    private void addMetaLabel(final String text) {
+        runOnUiThread(() -> {
+            final TextView tv = new TextView(this);
+            tv.setText(text);
+            tv.setTextSize(12);
+            tv.setTypeface(Typeface.MONOSPACE);
+            tv.setTextColor(Ui.color(this, R.attr.textMuted));
+            final int padH = Ui.dp(this, 12);
+            tv.setPadding(padH, Ui.dp(this, 16), padH, Ui.dp(this, 24));
+            mainListView.addView(tv);
+        });
+    }
+
+    private void addGap(final int heightDp) {
+        runOnUiThread(() -> {
+            final View gap = new View(this);
+            gap.setLayoutParams(new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, heightDp)));
+            mainListView.addView(gap);
+        });
     }
 
     //return true if can read
@@ -462,33 +510,21 @@ public class MainActivity extends Activity {
     }
 
     private void addDirectory(final File folder) {
-        addItem(getImageView(R.drawable.folder), folder);
+        addItem(R.drawable.ic_folder, R.attr.textSecondary, folder);
     }
 
-    private void addItem(final ImageView imageView, final File file) {
-        new ItemView(this, mainListView, imageView, file, width, shortTabOnButton, longPressOnButton);
-    }
-
-    private ImageView getImageView(int imageId) {
-        final ImageView imageView = new ImageView(this);
-        imageView.setImageResource(imageId);
-        final int width10 = width / 8;
-        imageView.setAdjustViewBounds(true);
-        imageView.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        imageView.setMinimumWidth(width10);
-        imageView.setMinimumHeight(width10);
-        imageView.setMaxWidth(width10);
-        imageView.setMaxHeight(width10);
-        return imageView;
+    private void addItem(final int iconRes, final int iconColorAttr, final File file) {
+        new ItemView(this, mainListView, iconRes, iconColorAttr, file, shortTabOnButton, longPressOnButton);
     }
 
     private void selectFiles(File file, View view) {
+        final ItemView item = (ItemView) view;
         if (!currentSelectedFiles.contains(file)) {
             currentSelectedFiles.add(file);
-            view.setBackgroundColor(HIGHLIGHT_COLOR);
+            item.setActive(true);
         } else {
             currentSelectedFiles.remove(file);
-            view.setBackgroundColor(Color.TRANSPARENT);
+            item.setActive(false);
         }
         switch (currentSelectedFiles.size()) {
             case 1 -> {
@@ -555,6 +591,10 @@ public class MainActivity extends Activity {
     }
 
     private void setupTopBar() {
+        final int iconTint = Ui.color(this, R.attr.textSecondary);
+        ((ImageButton) findViewById(R.id.back_button)).setColorFilter(iconTint, PorterDuff.Mode.SRC_IN);
+        ((ImageButton) findViewById(R.id.menu_button)).setColorFilter(iconTint, PorterDuff.Mode.SRC_IN);
+
         findViewById(R.id.back_button).setOnClickListener(v -> handleBack());
 
         findViewById(R.id.menu_button).setOnClickListener(v -> {
@@ -594,40 +634,44 @@ public class MainActivity extends Activity {
     private void setupMenu() {
         setViewVisibility(R.id.menu_list, View.GONE);
 
-        ((TextView) findViewById(R.id.menu_toggle_theme)).setText("Theme: " + switch (currentState.theme) {
+        final TextView themeToggle = findViewById(R.id.menu_toggle_theme);
+        themeToggle.setText("Theme: " + switch (currentState.theme) {
             case AppState.Theme.LIGHT_THEME -> "Light";
             case AppState.Theme.SYSTEM_THEME -> "System";
             case AppState.Theme.AMOLED_THEME -> "AMOLED";
             default -> "Dark";
         });
-        findViewById(R.id.menu_toggle_theme)
-                .setOnClickListener(v -> {
-                    currentState.theme = switch (currentState.theme) {
-                        case AppState.Theme.LIGHT_THEME -> AppState.Theme.DARK_THEME;
-                        case AppState.Theme.DARK_THEME -> AppState.Theme.AMOLED_THEME;
-                        case AppState.Theme.AMOLED_THEME ->
-                                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.FROYO) ? AppState.Theme.SYSTEM_THEME : AppState.Theme.LIGHT_THEME;
-                        default -> AppState.Theme.LIGHT_THEME;
-                    };
-                    preferences.getSharedPreferences().edit()
-                            .putInt(Preferences.THEME_KEY, currentState.theme).commit();
+        themeToggle.setOnClickListener(v -> {
+            currentState.theme = switch (currentState.theme) {
+                case AppState.Theme.LIGHT_THEME -> AppState.Theme.DARK_THEME;
+                case AppState.Theme.DARK_THEME -> AppState.Theme.AMOLED_THEME;
+                case AppState.Theme.AMOLED_THEME ->
+                        (Build.VERSION.SDK_INT >= Build.VERSION_CODES.FROYO) ? AppState.Theme.SYSTEM_THEME : AppState.Theme.LIGHT_THEME;
+                default -> AppState.Theme.LIGHT_THEME;
+            };
+            preferences.getSharedPreferences().edit()
+                    .putInt(Preferences.THEME_KEY, currentState.theme).commit();
 
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.HONEYCOMB) {
-                        setTheme(getCurrentTheme());
-                        recreate();
-                    } else {
-                        ToastHelper.showShort(this, "relaunch app to apply");
-                    }
-                });
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.HONEYCOMB) {
+                setTheme(getCurrentTheme());
+                recreate();
+            } else {
+                ToastHelper.showShort(this, "Reopen the app to apply");
+            }
+        });
 
-        findViewById(R.id.menu_toggle_hidden)
-                .setOnClickListener(v -> {
-                    allowHiddenFileDisplay = !allowHiddenFileDisplay;
-                    listItem(currentState.filePath);
-                    setViewVisibility(R.id.menu_list, View.GONE);
-                });
+        final TextView hiddenToggle = findViewById(R.id.menu_toggle_hidden);
+        hiddenToggle.setText(getHiddenLabel(allowHiddenFileDisplay));
+        hiddenToggle.setOnClickListener(v -> {
+            allowHiddenFileDisplay = !allowHiddenFileDisplay;
+            hiddenToggle.setText(getHiddenLabel(allowHiddenFileDisplay));
+            listItem(currentState.filePath);
+            setViewVisibility(R.id.menu_list, View.GONE);
+        });
 
-        View.OnClickListener onSorterClickedListener = v -> {
+        final TextView sorterButton = findViewById(R.id.menu_sorter);
+        sorterButton.setText(getSorterLabel());
+        sorterButton.setOnClickListener(v -> {
             currentState.sorterAscending = !currentState.sorterAscending;
             if (!currentState.sorterAscending) {
                 currentState.sorterName = switch (currentState.sorterName) {
@@ -635,16 +679,12 @@ public class MainActivity extends Activity {
                             AppState.Sorters.DESCENDING_MODIFIED_TIME_SORTER_TAG;
                     case AppState.Sorters.DESCENDING_MODIFIED_TIME_SORTER_TAG ->
                             AppState.Sorters.DESCENDING_FILE_SIZE_TAG;
-                    // case AppState.Sorters.DESCENDING_FILE_SIZE_TAG -> AppState.Sorters.DESCENDING_NAME_SORTER_TAG;
                     default -> AppState.Sorters.DESCENDING_CHARACTER_SORTER_TAG;
                 };
             }
-            ((TextView) findViewById(R.id.menu_sorter)).setText("By " + currentState.sorterName + " " + (currentState.sorterAscending ? "ASC" : "DESC"));
+            sorterButton.setText(getSorterLabel());
             listItem(currentState.filePath);
-        };
-
-        findViewById(R.id.menu_sorter).setOnClickListener(onSorterClickedListener);
-        ((TextView) findViewById(R.id.menu_sorter)).setText("By " + currentState.sorterName + " " + (currentState.sorterAscending ? "ASC" : "DESC"));
+        });
 
         findViewById(R.id.menu_create_new_directory)
                 .setOnClickListener(v -> {
@@ -670,17 +710,27 @@ public class MainActivity extends Activity {
                     // update storage list
                     storageList.removeAllViews();
                     var storages = FileOperation.getAllStorages(this);
+                    final int entryGap = Ui.dp(this, 4);
+                    final int ghostBackground = Ui.drawableRes(this, R.attr.ghostBackground);
+                    final int textColor = Ui.color(this, R.attr.foreground);
+                    boolean first = true;
                     for (var storage : storages) {
                         // skip unreadable folders
                         if (!storage.canRead()) continue;
 
                         var entry = new Button(this);
-                        entry.setLayoutParams(
+                        final LinearLayout.LayoutParams entryParams =
                                 new LinearLayout.LayoutParams(
                                         LinearLayout.LayoutParams.MATCH_PARENT,
-                                        LinearLayout.LayoutParams.WRAP_CONTENT
-                                )
-                        );
+                                        Ui.dp(this, 44)
+                                );
+                        if (!first) entryParams.topMargin = entryGap;
+                        first = false;
+                        entry.setLayoutParams(entryParams);
+                        entry.setBackgroundResource(ghostBackground);
+                        entry.setTextColor(textColor);
+                        entry.setTextSize(14);
+                        entry.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
                         entry.setText(storage.getPath());
                         entry.setOnClickListener(v2 -> {
                             listItem(storage);
@@ -690,7 +740,7 @@ public class MainActivity extends Activity {
                     }
 
                     if (storageList.getChildCount() == 0) {
-                        ToastHelper.showShort(this, "No readable storage found");
+                        ToastHelper.showShort(this, "No storage available");
                         storageList.setVisibility(View.GONE);
                     } else {
                         storageList.setVisibility(View.VISIBLE);
@@ -723,12 +773,10 @@ public class MainActivity extends Activity {
 
         findViewById(R.id.select_delete).setOnClickListener(v -> {
             if (currentSelectedFiles.isEmpty()) return;
-            StringBuilder list = new StringBuilder("Proceed with delete?\n");
+            StringBuilder list = new StringBuilder();
             for (int i = 0; i < currentSelectedFiles.size(); i++) {
+                if (i > 0) list.append("\n");
                 list.append(currentSelectedFiles.get(i).getName());
-                if (i < currentSelectedFiles.size() - 1) {
-                    list.append(",\n");
-                }
             }
             deleteConfirmationDialogContainer.deleteList.setText(list.toString());
             deleteConfirmationDialog.show();
@@ -788,7 +836,7 @@ public class MainActivity extends Activity {
                         final File dst = new File(destinationPath, file.getName());
                         final boolean success = cut ? FileOperation.move(file, dst) : FileOperation.copy(file, dst);
                         if (!success) {
-                            ToastHelper.showShort(getApplicationContext(), "Failed to paste " + file.getName());
+                            ToastHelper.showShort(getApplicationContext(), "Could not paste " + file.getName());
                         }
                     }
                 } finally {
@@ -815,7 +863,7 @@ public class MainActivity extends Activity {
     private void copyFilePath() {
         if (currentSelectedFiles.isEmpty()) return;
         ClipBoard.copyText(this, currentSelectedFiles.get(0).getAbsolutePath());
-        ToastHelper.showShort(this, "copied");
+        ToastHelper.showShort(this, "Copied");
         currentState.changeTo(AppState.Mode.IDLE);
     }
 
@@ -854,10 +902,10 @@ public class MainActivity extends Activity {
             final int requestId = detailsRequestId;
 
             detailsDialog.setTitle("Details: " + file.getName());
-            detailsDialogContainer.size.setText("Size: " + FileOperation.getReadableMemorySize(file.length()) + " (" + file.length() + "B)");
-            detailsDialogContainer.lastModified.setText("Last modified: " + new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(file.lastModified()));
-            detailsDialogContainer.mime.setText("MIME type: " + FileProvider.getFileType(file));
-            detailsDialogContainer.md5.setText("MD5: calculating...");
+            detailsDialogContainer.size.setText(FileOperation.getReadableMemorySize(file.length()) + " (" + file.length() + " B)");
+            detailsDialogContainer.lastModified.setText(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ENGLISH).format(file.lastModified()));
+            detailsDialogContainer.mime.setText(FileProvider.getFileType(file));
+            detailsDialogContainer.md5.setText("Calculating");
             detailsDialogContainer.copyMd5.setOnClickListener(null);
             detailsDialogContainer.checkMd5.setOnClickListener(null);
             detailsDialog.show();
@@ -868,16 +916,16 @@ public class MainActivity extends Activity {
                 if (md5hash == null) return;
                 runOnUiThread(() -> {
                     if (destroyed || isFinishing() || requestId != detailsRequestId || !detailsDialog.isShowing()) return;
-                    detailsDialogContainer.md5.setText("MD5: " + md5hash);
+                    detailsDialogContainer.md5.setText(md5hash);
                     detailsDialogContainer.copyMd5.setOnClickListener((b2) -> {
                         ClipBoard.copyText(this, md5hash);
-                        ToastHelper.showShort(this, "copied");
+                        ToastHelper.showShort(this, "Copied");
                     });
                     detailsDialogContainer.checkMd5.setOnClickListener((b2) -> {
                         if (ClipBoard.getClipboardText(this).equalsIgnoreCase(md5hash)) {
-                            ToastHelper.showShort(this, "MD5 match");
+                            ToastHelper.showShort(this, "Checksum matches");
                         } else {
-                            ToastHelper.showShort(this, "MD5 mismatch");
+                            ToastHelper.showShort(this, "Checksum does not match");
                         }
                     });
                 });
@@ -904,7 +952,7 @@ public class MainActivity extends Activity {
 
     private void setupRenameDialog() {
         renameDialog = new Dialog(this, getCurrentDialogTheme());
-        renameDialog.setTitle("Rename File/Folder");
+        renameDialog.setTitle("Rename file or folder");
         renameDialog.setContentView(R.layout.rename_confirmation);
         renameDialog.findViewById(R.id.rename_rename)
                 .setOnClickListener(
@@ -922,16 +970,16 @@ public class MainActivity extends Activity {
                                 return;
                             }
                             if (!isValidFileName(name) || parent == null) {
-                                ToastHelper.showShort(this, "invalid name");
+                                ToastHelper.showShort(this, "Enter a valid name");
                                 return;
                             }
                             File dst = new File(parent, name);
                             if (dst.exists()) {
-                                ToastHelper.showShort(this, "name already exists");
+                                ToastHelper.showShort(this, "That name is already in use");
                                 return;
                             }
                             if (!FileOperation.rename(src, dst)) {
-                                ToastHelper.showShort(this, dst.exists() ? "name already exists" : "Failed to rename");
+                                ToastHelper.showShort(this, dst.exists() ? "That name is already in use" : "Could not rename");
                                 return;
                             }
                             renameDialog.dismiss();
@@ -951,7 +999,7 @@ public class MainActivity extends Activity {
     private void setupDeleteDialog() {
         deleteConfirmationDialog = new Dialog(this, getCurrentDialogTheme());
         deleteConfirmationDialog.setCancelable(false);
-        deleteConfirmationDialog.setTitle("Confirm delete:");
+        deleteConfirmationDialog.setTitle("Delete selected items?");
         deleteConfirmationDialogContainer = new DeleteConfirmationDialogContainer(this);
         deleteConfirmationDialog.setContentView(deleteConfirmationDialogContainer.base);
         deleteConfirmationDialogContainer.delete.setOnClickListener(v -> {
@@ -965,7 +1013,7 @@ public class MainActivity extends Activity {
                 try {
                     for (File file : selectedFiles) {
                         if (!FileOperation.delete(file)) {
-                            ToastHelper.showShort(getApplicationContext(), "Failed to delete " + file.getName());
+                            ToastHelper.showShort(getApplicationContext(), "Could not delete " + file.getName());
                         }
                     }
                 } finally {
@@ -984,28 +1032,28 @@ public class MainActivity extends Activity {
 
     private void setupCreateDirectoryDialog() {
         createDirectoryDialog = new Dialog(this, getCurrentDialogTheme());
-        createDirectoryDialog.setTitle("Create new folder");
+        createDirectoryDialog.setTitle("New folder");
         createDirectoryDialog.setContentView(R.layout.new_directory);
         createDirectoryDialog.findViewById(R.id.new_directory_cancel).setOnClickListener(v -> createDirectoryDialog.dismiss());
         createDirectoryDialog.findViewById(R.id.new_directory_create).setOnClickListener(v -> {
             EditText namer = createDirectoryDialog.findViewById(R.id.new_directory_name);
             var name = namer.getText().toString().trim();
             if (!isValidFileName(name)) {
-                ToastHelper.showShort(this, "invalid folder name");
+                ToastHelper.showShort(this, "Enter a valid folder name");
                 return;
             }
             final String currentPath = currentState.filePath;
             if (currentPath == null) {
-                ToastHelper.showShort(this, "No folder selected");
+                ToastHelper.showShort(this, "Open a folder first");
                 return;
             }
             var folder = new File(currentPath, name);
             if (folder.exists()) {
-                ToastHelper.showShort(this, "Folder already exists");
+                ToastHelper.showShort(this, "That folder already exists");
                 return;
             }
             if (!folder.mkdirs()) {
-                ToastHelper.showShort(this, "Failed to create folder");
+                ToastHelper.showShort(this, "Could not create folder");
                 return;
             }
             namer.setText("");
@@ -1086,7 +1134,7 @@ public class MainActivity extends Activity {
             setViewVisibility(R.id.select_operation, View.GONE);
             setViewVisibility(R.id.quick_selection, View.GONE);
             setViewVisibility(R.id.single_select_operation, View.GONE);
-            forEachItem(item -> item.setBackgroundColor(Color.TRANSPARENT));
+            forEachItem(item -> item.setActive(false));
             currentSelectedFiles.clear();
         }
 

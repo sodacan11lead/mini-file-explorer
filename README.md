@@ -11,6 +11,7 @@ GNU GPL v3 (see [LICENSE.md](LICENSE.md)).
 ## Features
 
 - Lightweight APK (under 100 KB) with no third-party runtime libraries
+- AMOLED-first interface: pure black background, monochrome line icons, quiet neutral surfaces and one amber accent
 - Basic file operations: cut, copy, paste, rename and delete
 - Creates folders and shows a warning when a name is invalid or already in use
 - Multi-file selection, select all / invert selection and multi-file share
@@ -19,7 +20,7 @@ GNU GPL v3 (see [LICENSE.md](LICENSE.md)).
 - File/folder path copying to the clipboard
 - File details with size, last-modified date, MIME type and MD5 checksum
 - Opens files with the default app and can act as a `GET_CONTENT` / `OPEN_DOCUMENT` picker
-- System / light / dark / AMOLED (pure black) theme toggle
+- AMOLED (default), dark, light and system themes in the theme toggle
 - Minimal permissions (storage only, with `MANAGE_EXTERNAL_STORAGE` on Android 11+)
 - Supports Android 1.0+ (best experience on Android 6.0+)
 
@@ -74,12 +75,30 @@ Android debug key and the release APK is left unsigned.
   - List refresh race conditions and UI-thread violations fixed
   - Hardened `FileProvider` URI parsing, MIME lookup and file-open error handling
   - Shared files now receive proper read URI permission grants
-  - Added a pure-black AMOLED theme alongside the existing System/Light/Dark themes.
-- Sort direction is now persisted across restarts
-  - Back button cancels an active selection before leaving the folder
+  - Added a pure-black AMOLED theme alongside the existing System/Light/Dark
+  themes; fresh installs now start in the AMOLED theme.
+- Rebuilt the interface as a restrained, lightweight UI:
+  - 4dp spacing rhythm, 52dp file rows, 44dp controls and a two-line header
+    with folder title, path and filter field
+  - Monochrome line icons from one set, tinted with the current text role,
+    replacing the colourful pixel-art file icons in the list
+  - One amber accent kept for the selection tab, input focus and small
+    details; neutral warm-tinted surfaces for menus, dialogs and action bars
+  - Flat ghost actions in bottom selection bars, a quiet mono storage
+    readout and sentence-case interface copy without exclamation marks
+  - Rounded panels and dialogs with hairline borders and no glow, gradient
+    or elevation shadows
+- Sort direction is now persisted across restarts.
+- Back button cancels an active selection before leaving the folder.
 - Replaced the Docker-only build with a standard GitHub Actions build and a
   conditional signing configuration.
 - Removed the unused `REQUEST_INSTALL_PACKAGES` permission.
+
+## Credits
+
+- UI redesign follows the **unslop** method by Damir Sokolovsky
+  ([@heydamir](https://x.com/heydamir)), licensed CC BY 4.0:
+  https://github.com/heydamir/unslop
 
 ## License
 
