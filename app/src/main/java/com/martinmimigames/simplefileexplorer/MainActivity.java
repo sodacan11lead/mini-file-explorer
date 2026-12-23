@@ -277,7 +277,7 @@ public class MainActivity extends Activity {
                 var sorter = switch (sorterName) {
                     case AppState.Sorters.DESCENDING_MODIFIED_TIME_SORTER_TAG ->
                             AppState.Sorters.DESCENDING_MODIFIED_TIME;
-                    case AppState.Sorters.DESCENDING_FILE_SIZE_SORTER_TAG ->
+                    case AppState.Sorters.DESCENDING_FILE_SIZE_TAG ->
                             AppState.Sorters.DESCENDING_FILE_SIZE;
                     //case AppState.Sorters.DESCENDING_NAME_SORTER_TAG -> AppState.Sorters.DESCENDING_NAME;
                     default -> AppState.Sorters.DESCENDING_CHARACTER;
