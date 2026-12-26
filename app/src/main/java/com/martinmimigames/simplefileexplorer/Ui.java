@@ -82,4 +82,16 @@ public final class Ui {
         states.addState(new int[]{}, normal);
         return states;
     }
+
+    /**
+     * Rounded panel with a subtle light-gray border for bottom action bars.
+     */
+    public static GradientDrawable panelBackground(Context context) {
+        final GradientDrawable panel = new GradientDrawable();
+        panel.setShape(GradientDrawable.RECTANGLE);
+        panel.setCornerRadius(dp(context, 12));
+        panel.setColor(background(context));
+        panel.setStroke(Math.max(1, dp(context, 1)), 0x99C8C8C8);
+        return panel;
+    }
 }
