@@ -212,12 +212,12 @@
         tools:ignore="HardcodedText"/>
 
       <Button
-        a:id="@+id/single_select_share"
+        a:id="@+id/single_select_delete"
         a:layout_width="0dp"
         a:layout_height="wrap_content"
         a:layout_weight="1"
         a:padding="4dp"
-        a:text="Share"
+        a:text="Delete"
         a:textSize="14sp"
         tools:ignore="HardcodedText"/>
 
@@ -278,16 +278,6 @@
         a:layout_weight="1"
         a:padding="4dp"
         a:text="Copy"
-        a:textSize="14sp"
-        tools:ignore="HardcodedText"/>
-
-      <Button
-        a:id="@+id/select_share"
-        a:layout_width="0dp"
-        a:layout_height="wrap_content"
-        a:layout_weight="1"
-        a:padding="4dp"
-        a:text="Share"
         a:textSize="14sp"
         tools:ignore="HardcodedText"/>
 

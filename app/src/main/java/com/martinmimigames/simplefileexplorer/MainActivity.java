@@ -709,14 +709,13 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
             renameDialog.show();
         });
 
-        findViewById(R.id.single_select_share).setOnClickListener(v -> shareSelection());
+        findViewById(R.id.single_select_delete).setOnClickListener(v -> showDeleteConfirmation());
         findViewById(R.id.single_select_more).setOnClickListener(v -> showSelectionMoreDialog());
     }
 
     private void setupSelectMenu() {
         findViewById(R.id.select_cut).setOnClickListener(v -> startCutOrCopy(true));
         findViewById(R.id.select_copy).setOnClickListener(v -> startCutOrCopy(false));
-        findViewById(R.id.select_share).setOnClickListener(v -> shareSelection());
         findViewById(R.id.select_delete).setOnClickListener(v -> showDeleteConfirmation());
         findViewById(R.id.select_more).setOnClickListener(v -> showSelectionMoreDialog());
 
@@ -808,12 +807,6 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
         for (int id : ids) {
             final View view = findViewById(id);
             if (view != null) view.setBackgroundDrawable(Ui.panelBackground(this));
-        }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.DONUT) {
-            final View singleShare = findViewById(R.id.single_select_share);
-            if (singleShare != null) singleShare.setVisibility(View.GONE);
-            final View multiShare = findViewById(R.id.select_share);
-            if (multiShare != null) multiShare.setVisibility(View.GONE);
         }
     }
 
@@ -961,8 +954,6 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
             final File file = currentSelectedFiles.get(0);
             final TextView label = findViewById(R.id.single_select_label);
             if (label != null) label.setText("Selected: " + file.getName());
-            final View share = findViewById(R.id.single_select_share);
-            if (share != null) share.setEnabled(canShare && file.isFile());
             final View quickShare = findViewById(R.id.share_selected);
             if (quickShare != null) quickShare.setEnabled(canShare && file.isFile());
             setViewVisibility(R.id.single_select_operation, View.VISIBLE);
@@ -977,8 +968,6 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
                     break;
                 }
             }
-            final View share = findViewById(R.id.select_share);
-            if (share != null) share.setEnabled(canShare && allFiles);
             final View quickShare = findViewById(R.id.share_selected);
             if (quickShare != null) quickShare.setEnabled(canShare && allFiles);
             setViewVisibility(R.id.select_operation, View.VISIBLE);

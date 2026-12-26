@@ -102,10 +102,9 @@ Android debug key and the release APK is left unsigned.
     light-gray border around each option.
   - Storage switcher moved from the menu to a down-arrow button beside the
     folder title and path; the menu now contains Settings and New folder.
-  - Selection bars reworked: single selection shows Open / Rename / Share /
-    More, multi-selection shows Cut / Copy / Share / Delete / More, both with
-    a selection label (file name or "N selected") and a rounded outlined
-    panel. The More dialog exposes type-aware actions (Details, Copy path,
+  - Selection bars reworked: single selection shows Open / Rename / Delete /
+    More, multi-selection shows Cut / Copy / Delete / More, both with a
+    selection label (file name or "N selected") and a rounded outlined panel. The More dialog exposes type-aware actions (Details, Copy path,
     Zip, Browse contents, Extract, Cut, Copy, Delete, Deselect all).
     Cut/Copy show a confirmation toast and Paste is disabled when it does not
     apply (for example moving an item into its own folder).
