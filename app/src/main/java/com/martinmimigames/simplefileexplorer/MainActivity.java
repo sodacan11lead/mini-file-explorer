@@ -219,6 +219,28 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
     }
 
     @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != PermissionManager.REQUEST_CODE) return;
+        if (permissionManager != null) permissionManager.onRequestPermissionsResult();
+        if (permissionManager != null && permissionManager.havePermission(
+                new String[]{READ_EXTERNAL_STORAGE, WRITE_EXTERNAL_STORAGE})) {
+            File folder = null;
+            if (currentState.filePath != null) {
+                final File saved = new File(currentState.filePath);
+                if (saved.exists()) folder = saved;
+            }
+            if (folder == null) {
+                final File[] storages = FileOperation.getAllStorages(this);
+                if (storages.length > 0) folder = storages[0];
+            }
+            if (folder != null) listItem(folder);
+        } else {
+            ToastHelper.showShort(this, "Storage access is required");
+        }
+    }
+
+    @Override
     protected void onStop() {
         super.onStop();
         changeMode(AppState.Mode.IDLE);

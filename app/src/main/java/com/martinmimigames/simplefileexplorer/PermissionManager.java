@@ -11,7 +11,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -20,11 +19,14 @@ import static android.provider.Settings.*;
 
 public class PermissionManager {
 
+    static final int REQUEST_CODE = 4201;
+
     private static final int textId = Integer.MAX_VALUE - 1;
     private static final int cancelId = Integer.MAX_VALUE - 2;
     private static final int grantId = Integer.MAX_VALUE - 3;
     private final Activity activity;
     private final Dialog permissionDialog;
+    private boolean runtimeRequestPending;
 
     public PermissionManager(Activity activity, int dialogTheme) {
 
@@ -89,19 +91,18 @@ public class PermissionManager {
         permissionDialog.setContentView(layout);
     }
 
+    private static boolean isStoragePermission(String permission) {
+        return Manifest.permission.READ_EXTERNAL_STORAGE.equals(permission)
+                || Manifest.permission.WRITE_EXTERNAL_STORAGE.equals(permission);
+    }
+
     public boolean havePermission(String permission) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true;
-        boolean permissionAllowed = activity.getPackageManager().checkPermission(permission, activity.getPackageName()) == PackageManager.PERMISSION_GRANTED;
-        if (!permissionAllowed) {
-            switch (permission) {
-                case Manifest.permission.READ_EXTERNAL_STORAGE:
-                case Manifest.permission.WRITE_EXTERNAL_STORAGE:
-                    if (Build.VERSION.SDK_INT >= 30)
-                        permissionAllowed = Environment.isExternalStorageManager();
-                    break;
-            }
+        if (isStoragePermission(permission) && Build.VERSION.SDK_INT >= 30) {
+            return Environment.isExternalStorageManager();
         }
-        return permissionAllowed;
+        return activity.getPackageManager().checkPermission(permission, activity.getPackageName())
+                == PackageManager.PERMISSION_GRANTED;
     }
 
     public boolean havePermission(String[] permissions) {
@@ -116,23 +117,54 @@ public class PermissionManager {
         if (havePermission(permission))
             return true;
 
-        activity.runOnUiThread(() -> {
-            if (activity.isFinishing() || permissionDialog.isShowing()) return;
+        if (Build.VERSION.SDK_INT >= 30) {
+            // Android 11+: storage is granted from the "All files access" screen.
+            activity.runOnUiThread(() -> {
+                if (activity.isFinishing() || activity.isDestroyed() || permissionDialog.isShowing()) return;
 
-            ((TextView) permissionDialog.findViewById(textId)).setText(description);
-            permissionDialog.findViewById(cancelId).setVisibility(cancelable ? View.VISIBLE : View.GONE);
-            permissionDialog.findViewById(grantId).setOnClickListener((v) -> {
-                permissionDialog.dismiss();
-                openSettings(permission);
+                ((TextView) permissionDialog.findViewById(textId)).setText(description);
+                permissionDialog.findViewById(cancelId).setVisibility(cancelable ? View.VISIBLE : View.GONE);
+                permissionDialog.findViewById(grantId).setOnClickListener((v) -> {
+                    permissionDialog.dismiss();
+                    openSettings(permission);
+                });
+
+                try {
+                    permissionDialog.show();
+                } catch (RuntimeException ignored) {
+                    // activity window is not ready or the activity is already gone
+                }
             });
+            return false;
+        }
 
+        // Android 6 to 10: use the standard runtime permission dialog.
+        requestStoragePermissions();
+        return false;
+    }
+
+    private void requestStoragePermissions() {
+        if (runtimeRequestPending) return;
+        runtimeRequestPending = true;
+        activity.runOnUiThread(() -> {
+            if (activity.isFinishing() || activity.isDestroyed()) {
+                runtimeRequestPending = false;
+                return;
+            }
             try {
-                permissionDialog.show();
-            } catch (RuntimeException ignored) {
-                // activity window is not ready or the activity is already gone
+                activity.requestPermissions(new String[]{
+                        Manifest.permission.READ_EXTERNAL_STORAGE,
+                        Manifest.permission.WRITE_EXTERNAL_STORAGE
+                }, REQUEST_CODE);
+            } catch (RuntimeException e) {
+                runtimeRequestPending = false;
+                openSettings(Manifest.permission.WRITE_EXTERNAL_STORAGE);
             }
         });
-        return false;
+    }
+
+    public void onRequestPermissionsResult() {
+        runtimeRequestPending = false;
     }
 
     public void dismiss() {
@@ -145,34 +177,30 @@ public class PermissionManager {
     }
 
     public void openSettings(String permission) {
-        switch (permission) {
-            case Manifest.permission.WRITE_EXTERNAL_STORAGE:
-            case Manifest.permission.READ_EXTERNAL_STORAGE:
-                if (Build.VERSION.SDK_INT >= 30) {
-                    try {
-                        final Intent intent = new Intent(ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION);
-                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                        final Uri uri = Uri.fromParts("package", activity.getPackageName(), null);
-                        intent.setData(uri);
-                        activity.startActivity(intent);
-                        return;
-                    } catch (ActivityNotFoundException ignored) {
-                    }
-                }
-                break;
+        if (isStoragePermission(permission) && Build.VERSION.SDK_INT >= 30) {
+            try {
+                final Intent intent = new Intent(ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
+                final Uri uri = Uri.fromParts("package", activity.getPackageName(), null);
+                intent.setData(uri);
+                activity.startActivity(intent);
+                return;
+            } catch (ActivityNotFoundException | SecurityException ignored) {
+            }
+            try {
+                activity.startActivity(new Intent(ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+                return;
+            } catch (ActivityNotFoundException | SecurityException ignored) {
+            }
         }
         try {
             final Intent intent = new Intent(ACTION_APPLICATION_DETAILS_SETTINGS);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             final Uri uri = Uri.fromParts("package", activity.getPackageName(), null);
             intent.setData(uri);
             activity.startActivity(intent);
         } catch (ActivityNotFoundException e) {
             try {
-                final Intent intent = new Intent(ACTION_MANAGE_ALL_APPLICATIONS_SETTINGS);
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                activity.startActivity(intent);
-            } catch (ActivityNotFoundException ignored) {
+                activity.startActivity(new Intent(ACTION_MANAGE_ALL_APPLICATIONS_SETTINGS));
+            } catch (ActivityNotFoundException | SecurityException ignored) {
             }
         }
     }

@@ -11,8 +11,9 @@
     tools:ignore="ScopedStorage" />
 
   <application
-    a:icon="@drawable/ic_folder"
+    a:icon="@mipmap/ic_launcher"
     a:label="Mini File Explorer"
+    a:roundIcon="@mipmap/ic_launcher"
     a:requestLegacyExternalStorage="true"
     a:resizeableActivity="true"
     a:theme="@style/app_theme.amoled"
