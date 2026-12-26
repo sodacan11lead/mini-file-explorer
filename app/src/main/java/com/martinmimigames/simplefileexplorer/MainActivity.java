@@ -117,6 +117,7 @@ public class MainActivity extends Activity {
         currentState.sorterName = save.getString(Preferences.SORTER_KEY, AppState.Sorters.DESCENDING_CHARACTER_SORTER_TAG);
         currentState.sorterAscending = save.getBoolean(Preferences.SORTER_FLIP, true);
         currentState.theme = save.getInt(Preferences.THEME_KEY, AppState.Theme.AMOLED_THEME);
+        currentState.iconSize = ItemSize.clamp(save.getInt(Preferences.ICON_SIZE_KEY, ItemSize.DEFAULT));
 
         setTheme(getCurrentTheme());
 
@@ -194,6 +195,10 @@ public class MainActivity extends Activity {
         return "Show hidden files: " + (shown ? "on" : "off");
     }
 
+    private String getIconSizeLabel() {
+        return "Icon size: " + ItemSize.label(currentState.iconSize);
+    }
+
     @Override
     public void onSaveInstanceState(Bundle savedInstanceState) {
         super.onSaveInstanceState(savedInstanceState);
@@ -237,6 +242,7 @@ public class MainActivity extends Activity {
         saveEditor.putString(Preferences.SORTER_KEY, currentState.sorterName);
         saveEditor.putBoolean(Preferences.SORTER_FLIP, currentState.sorterAscending);
         saveEditor.putInt(Preferences.THEME_KEY, currentState.theme);
+        saveEditor.putInt(Preferences.ICON_SIZE_KEY, currentState.iconSize);
 
         saveEditor.commit();
     }
@@ -544,12 +550,13 @@ public class MainActivity extends Activity {
     }
 
     private void addItem(final int iconRes, final int iconColorAttr, final File file) {
-        new ItemView(this, mainListView, iconRes, iconColorAttr, file, false, shortTabOnButton, longPressOnButton);
+        new ItemView(this, mainListView, iconRes, iconColorAttr, file, false, currentState.iconSize,
+                shortTabOnButton, longPressOnButton);
     }
 
     private void addThumbnailItem(final int iconRes, final int iconColorAttr, final File file) {
         final ItemView item = new ItemView(this, mainListView, iconRes, iconColorAttr, file, true,
-                shortTabOnButton, longPressOnButton);
+                currentState.iconSize, shortTabOnButton, longPressOnButton);
         synchronized (thumbnailItems) {
             thumbnailItems.add(item);
         }
@@ -585,7 +592,7 @@ public class MainActivity extends Activity {
         final int margin = height / 2;
         final int top = scrollY - margin;
         final int bottom = scrollY + height + margin;
-        final int targetPx = Ui.dp(this, 40);
+        final int targetPx = Ui.dp(this, ItemSize.iconDp(currentState.iconSize));
         for (ItemView item : snapshot) {
             if (item.getParent() != mainListView) continue;
             if (item.getVisibility() != View.VISIBLE) {
@@ -748,6 +755,17 @@ public class MainActivity extends Activity {
         hiddenToggle.setOnClickListener(v -> {
             allowHiddenFileDisplay = !allowHiddenFileDisplay;
             hiddenToggle.setText(getHiddenLabel(allowHiddenFileDisplay));
+            listItem(currentState.filePath);
+            setViewVisibility(R.id.menu_list, View.GONE);
+        });
+
+        final TextView iconSizeButton = findViewById(R.id.menu_toggle_icon_size);
+        iconSizeButton.setText(getIconSizeLabel());
+        iconSizeButton.setOnClickListener(v -> {
+            currentState.iconSize = ItemSize.next(currentState.iconSize);
+            iconSizeButton.setText(getIconSizeLabel());
+            preferences.getSharedPreferences().edit()
+                    .putInt(Preferences.ICON_SIZE_KEY, currentState.iconSize).commit();
             listItem(currentState.filePath);
             setViewVisibility(R.id.menu_list, View.GONE);
         });
@@ -1175,6 +1193,7 @@ public class MainActivity extends Activity {
         private String filePath;
         private File parent;
         private int theme;
+        private int iconSize;
         byte mode;
 
         @TargetApi(Build.VERSION_CODES.FROYO)

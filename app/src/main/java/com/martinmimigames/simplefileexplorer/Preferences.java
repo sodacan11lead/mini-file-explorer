@@ -11,6 +11,7 @@ final class Preferences {
     static final String SORTER_KEY = "sorter2";
     static final String SORTER_FLIP = "sorterf";
     static final String THEME_KEY = "theme2";
+    static final String ICON_SIZE_KEY = "icon_size";
 
     SharedPreferences sharedPreferences;
 

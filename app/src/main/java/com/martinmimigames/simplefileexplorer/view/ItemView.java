@@ -6,6 +6,7 @@ import android.graphics.Color;
 import android.graphics.Outline;
 import android.graphics.PorterDuff;
 import android.os.Build;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -14,6 +15,7 @@ import android.view.ViewOutlineProvider;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import com.martinmimigames.simplefileexplorer.ItemSize;
 import com.martinmimigames.simplefileexplorer.R;
 import com.martinmimigames.simplefileexplorer.ThumbnailLoader;
 import com.martinmimigames.simplefileexplorer.Ui;
@@ -36,19 +38,20 @@ public class ItemView extends LinearLayout {
     private Future<?> thumbnailTask;
 
     public ItemView(Context context, ViewGroup viewGroup, int iconRes, int iconColorAttr,
-                    final File file, boolean thumbnailCapable, OnClickListener onClickListener,
-                    OnLongClickListener onLongClickListener) {
+                    final File file, boolean thumbnailCapable, int sizePreset,
+                    OnClickListener onClickListener, OnLongClickListener onLongClickListener) {
         super(context);
 
         this.file = file;
         this.fallbackIconRes = iconRes;
         this.fallbackColorAttr = iconColorAttr;
         this.thumbnailCapable = thumbnailCapable;
-        this.iconPadding = Ui.dp(context, 8);
+        final int iconSizePx = Ui.dp(context, ItemSize.iconDp(sizePreset));
+        this.iconPadding = Ui.dp(context, ItemSize.paddingDp(sizePreset));
         setOrientation(HORIZONTAL);
         setGravity(Gravity.CENTER_VERTICAL);
         setClickable(true);
-        setMinimumHeight(Ui.dp(context, 52));
+        setMinimumHeight(Ui.dp(context, ItemSize.rowMinHeightDp(sizePreset)));
         final LayoutParams layoutParams = new LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         final int rowGap = Ui.dp(context, 2);
@@ -59,11 +62,20 @@ public class ItemView extends LinearLayout {
 
         LayoutInflater.from(context).inflate(R.layout.item_file, this, true);
         indicator = findViewById(R.id.item_indicator);
+        final ViewGroup.LayoutParams indicatorParams = indicator.getLayoutParams();
+        indicatorParams.height = Ui.dp(context, ItemSize.indicatorHeightDp(sizePreset));
+        indicator.setLayoutParams(indicatorParams);
+
         icon = findViewById(R.id.item_icon);
+        final ViewGroup.LayoutParams iconParams = icon.getLayoutParams();
+        iconParams.width = iconSizePx;
+        iconParams.height = iconSizePx;
+        icon.setLayoutParams(iconParams);
+        icon.setPadding(iconPadding, iconPadding, iconPadding, iconPadding);
         icon.setImageResource(iconRes);
         if (thumbnailCapable && Build.VERSION.SDK_INT >= 21) {
             icon.setClipToOutline(true);
-            final float radius = Ui.dp(context, 6);
+            final float radius = Ui.dp(context, ItemSize.cornerRadiusDp(sizePreset));
             icon.setOutlineProvider(new ViewOutlineProvider() {
                 @Override
                 public void getOutline(View view, Outline outline) {
@@ -72,6 +84,7 @@ public class ItemView extends LinearLayout {
             });
         }
         final TextView name = findViewById(R.id.item_name);
+        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, ItemSize.textSp(sizePreset));
         name.setText(file.getName());
 
         MainThread.run(() -> {
