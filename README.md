@@ -69,6 +69,9 @@ Android debug key and the release APK is left unsigned.
 
 ## Changes in this fork
 
+- Added the adaptive launcher icon (amber folder glyph on the dark app
+  background, `mipmap-anydpi-v26` / `-v33` with monochrome layer for themed
+  icons) with density mipmaps as fallback for Android 7 and below.
 - Bundled the required `mg.utils` helper classes (Clipboard, MainThread and
   ToastHelper) directly in the source tree so builds are self-contained.
 - Fixed crashes and bugs found during the code audit:
