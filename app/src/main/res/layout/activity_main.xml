@@ -194,35 +194,67 @@
 
     <LinearLayout
       android:id="@+id/single_select_operation"
-      android:layout_width="wrap_content"
+      android:layout_width="match_parent"
       android:layout_height="wrap_content"
-      android:layout_gravity="bottom|center_horizontal"
-      android:layout_marginBottom="72dp"
+      android:layout_gravity="bottom"
+      android:layout_marginLeft="8dp"
+      android:layout_marginRight="8dp"
+      android:layout_marginBottom="8dp"
       android:background="?attr/panelBackground"
-      android:orientation="horizontal"
+      android:orientation="vertical"
       android:padding="4dp"
       android:visibility="gone">
 
-      <Button
-        android:id="@+id/single_select_rename"
-        style="@style/barButtonStyle"
-        android:layout_width="wrap_content"
-        android:layout_height="44dp"
-        android:text="Rename" />
+      <TextView
+        android:id="@+id/single_select_label"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="middle"
+        android:paddingLeft="8dp"
+        android:paddingTop="4dp"
+        android:paddingRight="8dp"
+        android:paddingBottom="4dp"
+        android:singleLine="true"
+        android:textColor="?attr/textSecondary"
+        android:textSize="13sp" />
 
-      <Button
-        android:id="@+id/single_select_copy_path"
-        style="@style/barButtonStyle"
-        android:layout_width="wrap_content"
-        android:layout_height="44dp"
-        android:text="Copy path" />
+      <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
 
-      <Button
-        android:id="@+id/single_select_zip"
-        style="@style/barButtonStyle"
-        android:layout_width="wrap_content"
-        android:layout_height="44dp"
-        android:text="Zip" />
+        <Button
+          android:id="@+id/single_select_open"
+          style="@style/barButtonStyle"
+          android:layout_width="0dp"
+          android:layout_height="44dp"
+          android:layout_weight="1"
+          android:text="Open" />
+
+        <Button
+          android:id="@+id/single_select_rename"
+          style="@style/barButtonStyle"
+          android:layout_width="0dp"
+          android:layout_height="44dp"
+          android:layout_weight="1"
+          android:text="Rename" />
+
+        <Button
+          android:id="@+id/single_select_share"
+          style="@style/barButtonStyle"
+          android:layout_width="0dp"
+          android:layout_height="44dp"
+          android:layout_weight="1"
+          android:text="Share" />
+
+        <Button
+          android:id="@+id/single_select_more"
+          style="@style/barButtonStyle"
+          android:layout_width="0dp"
+          android:layout_height="44dp"
+          android:layout_weight="1"
+          android:text="More" />
+      </LinearLayout>
     </LinearLayout>
 
     <LinearLayout
@@ -234,51 +266,68 @@
       android:layout_marginRight="8dp"
       android:layout_marginBottom="8dp"
       android:background="?attr/panelBackground"
-      android:orientation="horizontal"
+      android:orientation="vertical"
       android:padding="4dp"
       android:visibility="gone">
 
-      <Button
-        android:id="@+id/select_cut"
-        style="@style/barButtonStyle"
-        android:layout_width="0dp"
-        android:layout_height="44dp"
-        android:layout_weight="1"
-        android:text="Cut" />
+      <TextView
+        android:id="@+id/select_label"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingLeft="8dp"
+        android:paddingTop="4dp"
+        android:paddingRight="8dp"
+        android:paddingBottom="4dp"
+        android:singleLine="true"
+        android:textColor="?attr/textSecondary"
+        android:textSize="13sp" />
 
-      <Button
-        android:id="@+id/select_copy"
-        style="@style/barButtonStyle"
-        android:layout_width="0dp"
-        android:layout_height="44dp"
-        android:layout_weight="1"
-        android:text="Copy" />
+      <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
 
-      <Button
-        android:id="@+id/select_zip"
-        style="@style/barButtonStyle"
-        android:layout_width="0dp"
-        android:layout_height="44dp"
-        android:layout_weight="1"
-        android:text="Zip" />
+        <Button
+          android:id="@+id/select_cut"
+          style="@style/barButtonStyle"
+          android:layout_width="0dp"
+          android:layout_height="44dp"
+          android:layout_weight="1"
+          android:text="Cut" />
 
-      <Button
-        android:id="@+id/select_delete"
-        style="@style/barButtonStyle"
-        android:layout_width="0dp"
-        android:layout_height="44dp"
-        android:layout_weight="1"
-        android:text="Delete"
-        android:textColor="?attr/danger" />
+        <Button
+          android:id="@+id/select_copy"
+          style="@style/barButtonStyle"
+          android:layout_width="0dp"
+          android:layout_height="44dp"
+          android:layout_weight="1"
+          android:text="Copy" />
 
-      <Button
-        android:id="@+id/select_cancel"
-        style="@style/barButtonStyle"
-        android:layout_width="0dp"
-        android:layout_height="44dp"
-        android:layout_weight="1"
-        android:text="Cancel"
-        android:textColor="?attr/textSecondary" />
+        <Button
+          android:id="@+id/select_share"
+          style="@style/barButtonStyle"
+          android:layout_width="0dp"
+          android:layout_height="44dp"
+          android:layout_weight="1"
+          android:text="Share" />
+
+        <Button
+          android:id="@+id/select_delete"
+          style="@style/barButtonStyle"
+          android:layout_width="0dp"
+          android:layout_height="44dp"
+          android:layout_weight="1"
+          android:text="Delete"
+          android:textColor="?attr/danger" />
+
+        <Button
+          android:id="@+id/select_more"
+          style="@style/barButtonStyle"
+          android:layout_width="0dp"
+          android:layout_height="44dp"
+          android:layout_weight="1"
+          android:text="More" />
+      </LinearLayout>
     </LinearLayout>
 
     <LinearLayout

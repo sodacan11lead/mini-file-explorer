@@ -1,6 +1,9 @@
 package com.martinmimigames.simplefileexplorer;
 
 import android.content.Context;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.util.TypedValue;
 import android.widget.Button;
 
@@ -38,5 +41,32 @@ public final class Ui {
         final Context context = button.getContext();
         button.setBackgroundResource(drawableRes(context, R.attr.primaryButtonBackground));
         button.setTextColor(color(context, R.attr.primaryButtonText));
+    }
+
+    /**
+     * Thin light-gray outlined row used by popup option lists.
+     */
+    public static StateListDrawable outlinedRow(Context context) {
+        final float radius = dp(context, 10);
+        final int strokeWidth = Math.max(1, dp(context, 1));
+        final int strokeColor = 0xFFC8C8C8;
+
+        final GradientDrawable normal = new GradientDrawable();
+        normal.setShape(GradientDrawable.RECTANGLE);
+        normal.setCornerRadius(radius);
+        normal.setColor(Color.TRANSPARENT);
+        normal.setStroke(strokeWidth, strokeColor);
+
+        final GradientDrawable pressed = new GradientDrawable();
+        pressed.setShape(GradientDrawable.RECTANGLE);
+        pressed.setCornerRadius(radius);
+        pressed.setColor(0x33C8C8C8);
+        pressed.setStroke(strokeWidth, strokeColor);
+
+        final StateListDrawable states = new StateListDrawable();
+        states.addState(new int[]{android.R.attr.state_pressed}, pressed);
+        states.addState(new int[]{android.R.attr.state_focused}, pressed);
+        states.addState(new int[]{}, normal);
+        return states;
     }
 }

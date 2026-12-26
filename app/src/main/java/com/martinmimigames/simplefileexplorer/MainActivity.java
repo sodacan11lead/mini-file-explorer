@@ -81,6 +81,7 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
     private Dialog createDirectoryDialog;
     private Dialog renameDialog;
     private Dialog detailsDialog;
+    private DetailsDialogContainer detailsDialogContainer;
     private ZipController zipController;
     private SettingsController settingsController;
     private OpenListDialogContainer openListDialogContainer;
@@ -431,6 +432,7 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
             addStatusLabel("Working on files", ONGOING_OPERATION_ID);
             if (operationCount.get() == 0)
                 setViewVisibility(ONGOING_OPERATION_ID, View.GONE);
+            updatePasteButtonState();
         });
 
         if (folderAccessible(folder)) {
@@ -553,8 +555,6 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
                 } else if (mode == AppState.Mode.SELECT) {
                     currentState.mode = AppState.Mode.SELECT;
                     enterSelect();
-                    setViewVisibility(R.id.single_select_operation,
-                            currentSelectedFiles.size() == 1 ? View.VISIBLE : View.GONE);
                 } else {
                     enterIdle();
                 }
@@ -748,13 +748,11 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
             currentSelectedFiles.remove(file);
             item.setActive(false);
         }
-        switch (currentSelectedFiles.size()) {
-            case 1 -> {
-                changeMode(AppState.Mode.SELECT);
-                setViewVisibility(R.id.single_select_operation, View.VISIBLE);
-            }
-            case 0 -> changeMode(AppState.Mode.IDLE);
-            default -> setViewVisibility(R.id.single_select_operation, View.GONE);
+        if (currentSelectedFiles.isEmpty()) {
+            changeMode(AppState.Mode.IDLE);
+        } else {
+            updateSelectionBars();
+            changeMode(AppState.Mode.SELECT);
         }
     }
 
@@ -925,10 +923,7 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
     }
 
     private void setupSingleSelectMenu() {
-        findViewById(R.id.single_select_copy_path).setOnClickListener(v -> {
-            copyFilePath();
-            changeMode(AppState.Mode.IDLE);
-        });
+        findViewById(R.id.single_select_open).setOnClickListener(v -> openSingleSelection());
 
         findViewById(R.id.single_select_rename).setOnClickListener(v -> {
             if (currentSelectedFiles.isEmpty()) return;
@@ -936,31 +931,16 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
             renameDialog.show();
         });
 
-        findViewById(R.id.single_select_zip).setOnClickListener(v -> zipController.openDialog());
+        findViewById(R.id.single_select_share).setOnClickListener(v -> shareSelection());
+        findViewById(R.id.single_select_more).setOnClickListener(v -> showSelectionMoreDialog());
     }
 
     private void setupSelectMenu() {
-        findViewById(R.id.select_cut).setOnClickListener(v -> {
-            isCutElseCopy = true;
-            changeMode(AppState.Mode.PASTE);
-        });
-        findViewById(R.id.select_copy).setOnClickListener(v -> {
-            isCutElseCopy = false;
-            changeMode(AppState.Mode.PASTE);
-        });
-        findViewById(R.id.select_zip).setOnClickListener(v -> zipController.openDialog());
-
-        findViewById(R.id.select_delete).setOnClickListener(v -> {
-            if (currentSelectedFiles.isEmpty()) return;
-            StringBuilder list = new StringBuilder();
-            for (int i = 0; i < currentSelectedFiles.size(); i++) {
-                if (i > 0) list.append("\n");
-                list.append(currentSelectedFiles.get(i).getName());
-            }
-            deleteConfirmationDialogContainer.deleteList.setText(list.toString());
-            deleteConfirmationDialog.show();
-        });
-        findViewById(R.id.select_cancel).setOnClickListener(v -> changeMode(AppState.Mode.IDLE));
+        findViewById(R.id.select_cut).setOnClickListener(v -> startCutOrCopy(true));
+        findViewById(R.id.select_copy).setOnClickListener(v -> startCutOrCopy(false));
+        findViewById(R.id.select_share).setOnClickListener(v -> shareSelection());
+        findViewById(R.id.select_delete).setOnClickListener(v -> showDeleteConfirmation());
+        findViewById(R.id.select_more).setOnClickListener(v -> showSelectionMoreDialog());
 
         findViewById(R.id.select_all)
                 .setOnClickListener(v -> forEachItem(item -> {
@@ -975,17 +955,7 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
                     if (item.getVisibility() == View.VISIBLE) selectFiles(item.file, item);
                 }));
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.DONUT) {
-            findViewById(R.id.share_selected)
-                    .setOnClickListener(v -> {
-                        final File[] files = getSelectedFiles();
-                        if (files.length == 0) return;
-                        fopen.share(files);
-                        changeMode(AppState.Mode.IDLE);
-                    });
-        } else {
-            setViewVisibility(R.id.share_selected, View.GONE);
-        }
+        findViewById(R.id.share_selected).setOnClickListener(v -> shareSelection());
     }
 
     private void beginOperation() {
@@ -1002,15 +972,19 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
 
     private void setupPasteMenu() {
         findViewById(R.id.paste_paste).setOnClickListener(v -> {
+            if (!isPasteApplicable()) {
+                ToastHelper.showShort(this, "Nothing to paste here");
+                return;
+            }
             final File[] selectedFiles = getSelectedFiles();
             final String destinationPath = currentState.filePath;
             final boolean cut = isCutElseCopy;
-            changeMode(AppState.Mode.IDLE);
             if (selectedFiles.length == 0 || destinationPath == null) return;
             if (fileTaskRunning) {
                 ToastHelper.showShort(this, "Another operation is in progress");
                 return;
             }
+            changeMode(AppState.Mode.IDLE);
             continuePasteResolution(selectedFiles, cut, destinationPath, 0,
                     new ArrayList<>(), new ArrayList<>());
         });
@@ -1230,6 +1204,240 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
         changeMode(AppState.Mode.IDLE);
     }
 
+    private void openSingleSelection() {
+        if (currentSelectedFiles.size() != 1) return;
+        final File file = currentSelectedFiles.get(0);
+        final boolean directory = file.isDirectory();
+        changeMode(AppState.Mode.IDLE);
+        if (directory) listItem(file);
+        else fopen.open(file);
+    }
+
+    private void startCutOrCopy(boolean cut) {
+        final int count = currentSelectedFiles.size();
+        if (count == 0) return;
+        isCutElseCopy = cut;
+        ToastHelper.showShort(this, count == 1
+                ? "1 item ready to paste" : count + " items ready to paste");
+        changeMode(AppState.Mode.PASTE);
+    }
+
+    private void shareSelection() {
+        final File[] files = getSelectedFiles();
+        if (files.length == 0) return;
+        changeMode(AppState.Mode.IDLE);
+        fopen.share(files);
+    }
+
+    private void showDeleteConfirmation() {
+        if (currentSelectedFiles.isEmpty()) return;
+        StringBuilder list = new StringBuilder();
+        for (int i = 0; i < currentSelectedFiles.size(); i++) {
+            if (i > 0) list.append("\n");
+            list.append(currentSelectedFiles.get(i).getName());
+        }
+        deleteConfirmationDialogContainer.deleteList.setText(list.toString());
+        deleteConfirmationDialog.show();
+    }
+
+    private void showSelectionMoreDialog() {
+        final File[] selected = getSelectedFiles();
+        if (selected.length == 0) return;
+        final Dialog dialog = new Dialog(this, getCurrentDialogTheme());
+        dialog.setTitle("More");
+        final LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        final int pad = Ui.dp(this, 16);
+        panel.setPadding(pad, pad, pad, pad);
+        panel.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        dialog.setContentView(panel);
+
+        if (selected.length == 1) {
+            final File file = selected[0];
+            if (file.isFile()) {
+                addMoreOption(panel, "Details", () -> {
+                    dialog.dismiss();
+                    changeMode(AppState.Mode.IDLE);
+                    showFileDetails(file);
+                });
+            }
+            addMoreOption(panel, "Copy path", () -> {
+                dialog.dismiss();
+                copyFilePath();
+            });
+            addMoreOption(panel, "Zip", () -> {
+                dialog.dismiss();
+                zipController.openDialog();
+            });
+            if (ZipOperation.isZip(file)) {
+                addMoreOption(panel, "Browse contents", () -> {
+                    dialog.dismiss();
+                    changeMode(AppState.Mode.IDLE);
+                    zipController.showContents(file);
+                });
+                addMoreOption(panel, "Extract", () -> {
+                    dialog.dismiss();
+                    changeMode(AppState.Mode.IDLE);
+                    zipController.extract(file);
+                });
+            }
+            addMoreOption(panel, "Cut", () -> {
+                dialog.dismiss();
+                startCutOrCopy(true);
+            });
+            addMoreOption(panel, "Copy", () -> {
+                dialog.dismiss();
+                startCutOrCopy(false);
+            });
+            addMoreOption(panel, "Delete", () -> {
+                dialog.dismiss();
+                showDeleteConfirmation();
+            });
+        } else {
+            addMoreOption(panel, "Zip selected", () -> {
+                dialog.dismiss();
+                zipController.openDialog();
+            });
+            addMoreOption(panel, "Deselect all", () -> {
+                dialog.dismiss();
+                changeMode(AppState.Mode.IDLE);
+            });
+        }
+
+        final Button done = new Button(this);
+        done.setText("Done");
+        done.setTextSize(15);
+        Ui.applyPrimary(done);
+        final LinearLayout.LayoutParams doneParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 44));
+        doneParams.topMargin = Ui.dp(this, 10);
+        done.setLayoutParams(doneParams);
+        done.setOnClickListener(v -> dialog.dismiss());
+        panel.addView(done);
+        dialog.show();
+        final android.view.Window window = dialog.getWindow();
+        if (window != null) {
+            final int screenWidth = getResources().getDisplayMetrics().widthPixels;
+            final int width = Math.min((int) (screenWidth * 0.92f), Ui.dp(this, 420));
+            window.setLayout(width, android.view.WindowManager.LayoutParams.WRAP_CONTENT);
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void addMoreOption(LinearLayout panel, String label, Runnable action) {
+        final Button button = new Button(this);
+        button.setText(label);
+        button.setTextSize(14);
+        button.setTextColor(Ui.color(this, R.attr.foreground));
+        button.setBackground(Ui.outlinedRow(this));
+        button.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+        final int padH = Ui.dp(this, 12);
+        button.setPadding(padH, 0, padH, 0);
+        final LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 44));
+        params.topMargin = Ui.dp(this, 4);
+        button.setLayoutParams(params);
+        button.setOnClickListener(v -> action.run());
+        panel.addView(button);
+    }
+
+    private static void setControlEnabled(View view, boolean enabled) {
+        if (view == null) return;
+        view.setEnabled(enabled);
+        view.setAlpha(enabled ? 1f : 0.4f);
+    }
+
+    private void updateSelectionBars() {
+        final int count = currentSelectedFiles.size();
+        if (count == 0) return;
+        if (count == 1) {
+            final File file = currentSelectedFiles.get(0);
+            final TextView label = findViewById(R.id.single_select_label);
+            if (label != null) label.setText("Selected: " + file.getName());
+            setControlEnabled(findViewById(R.id.single_select_share), file.isFile());
+            setControlEnabled(findViewById(R.id.share_selected), file.isFile());
+            setViewVisibility(R.id.single_select_operation, View.VISIBLE);
+            setViewVisibility(R.id.select_operation, View.GONE);
+        } else {
+            final TextView label = findViewById(R.id.select_label);
+            if (label != null) label.setText(count + " selected");
+            boolean allFiles = true;
+            for (File file : currentSelectedFiles) {
+                if (!file.isFile()) {
+                    allFiles = false;
+                    break;
+                }
+            }
+            setControlEnabled(findViewById(R.id.select_share), allFiles);
+            setControlEnabled(findViewById(R.id.share_selected), allFiles);
+            setViewVisibility(R.id.select_operation, View.VISIBLE);
+            setViewVisibility(R.id.single_select_operation, View.GONE);
+        }
+    }
+
+    private boolean isPasteApplicable() {
+        if (currentSelectedFiles.isEmpty()) return false;
+        final String destinationPath = currentState.filePath;
+        if (destinationPath == null) return false;
+        if (isCutElseCopy) {
+            boolean anyValid = false;
+            for (File file : currentSelectedFiles) {
+                final String sourcePath = file.getAbsolutePath();
+                if (destinationPath.equals(sourcePath)
+                        || destinationPath.startsWith(sourcePath + File.separator)) {
+                    return false;
+                }
+                final File parent = file.getParentFile();
+                if (parent == null || !parent.getAbsolutePath().equals(destinationPath)) {
+                    anyValid = true;
+                }
+            }
+            return anyValid;
+        }
+        return true;
+    }
+
+    private void updatePasteButtonState() {
+        setControlEnabled(findViewById(R.id.paste_paste), isPasteApplicable());
+    }
+
+    private void showFileDetails(final File file) {
+        cancelMd5Calculation();
+        final int requestId = detailsRequestId;
+
+        detailsDialog.setTitle("Details: " + file.getName());
+        detailsDialogContainer.size.setText(FileOperation.getReadableMemorySize(file.length()) + " (" + file.length() + " B)");
+        detailsDialogContainer.lastModified.setText(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ENGLISH).format(file.lastModified()));
+        detailsDialogContainer.mime.setText(FileProvider.getFileType(file));
+        detailsDialogContainer.md5.setText("Calculating");
+        detailsDialogContainer.copyMd5.setOnClickListener(null);
+        detailsDialogContainer.checkMd5.setOnClickListener(null);
+        detailsDialog.show();
+
+        concurrentManager.md5Calculator = executor.submit(() -> {
+            String md5hash = FileOperation.getMD5(getApplicationContext(), file);
+            // returns null if some error happened or interruption
+            if (md5hash == null) return;
+            runOnUiThread(() -> {
+                if (destroyed || isFinishing() || requestId != detailsRequestId || !detailsDialog.isShowing()) return;
+                detailsDialogContainer.md5.setText(md5hash);
+                detailsDialogContainer.copyMd5.setOnClickListener((b2) -> {
+                    ClipBoard.copyText(this, md5hash);
+                    ToastHelper.showShort(this, "Copied");
+                });
+                detailsDialogContainer.checkMd5.setOnClickListener((b2) -> {
+                    if (ClipBoard.getClipboardText(this).equalsIgnoreCase(md5hash)) {
+                        ToastHelper.showShort(this, "Checksum matches");
+                    } else {
+                        ToastHelper.showShort(this, "Checksum does not match");
+                    }
+                });
+            });
+        });
+    }
+
     private void setupOpenListDialogue() {
         openListDialog = new Dialog(this, getCurrentDialogTheme());
         openListDialogContainer = new OpenListDialogContainer(this);
@@ -1269,7 +1477,7 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
         });
 
         detailsDialog = new Dialog(this, getCurrentDialogTheme());
-        var detailsDialogContainer = new DetailsDialogContainer(this);
+        detailsDialogContainer = new DetailsDialogContainer(this);
         detailsDialog.setContentView(detailsDialogContainer.base);
         detailsDialog.setOnCancelListener(d -> cancelMd5Calculation());
 
@@ -1282,39 +1490,7 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
             final File file = currentSelectedFiles.get(0);
             openListDialog.dismiss();
             changeMode(AppState.Mode.IDLE);
-
-            cancelMd5Calculation();
-            final int requestId = detailsRequestId;
-
-            detailsDialog.setTitle("Details: " + file.getName());
-            detailsDialogContainer.size.setText(FileOperation.getReadableMemorySize(file.length()) + " (" + file.length() + " B)");
-            detailsDialogContainer.lastModified.setText(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ENGLISH).format(file.lastModified()));
-            detailsDialogContainer.mime.setText(FileProvider.getFileType(file));
-            detailsDialogContainer.md5.setText("Calculating");
-            detailsDialogContainer.copyMd5.setOnClickListener(null);
-            detailsDialogContainer.checkMd5.setOnClickListener(null);
-            detailsDialog.show();
-
-            concurrentManager.md5Calculator = executor.submit(() -> {
-                String md5hash = FileOperation.getMD5(getApplicationContext(), file);
-                // returns null if some error happened or interruption
-                if (md5hash == null) return;
-                runOnUiThread(() -> {
-                    if (destroyed || isFinishing() || requestId != detailsRequestId || !detailsDialog.isShowing()) return;
-                    detailsDialogContainer.md5.setText(md5hash);
-                    detailsDialogContainer.copyMd5.setOnClickListener((b2) -> {
-                        ClipBoard.copyText(this, md5hash);
-                        ToastHelper.showShort(this, "Copied");
-                    });
-                    detailsDialogContainer.checkMd5.setOnClickListener((b2) -> {
-                        if (ClipBoard.getClipboardText(this).equalsIgnoreCase(md5hash)) {
-                            ToastHelper.showShort(this, "Checksum matches");
-                        } else {
-                            ToastHelper.showShort(this, "Checksum does not match");
-                        }
-                    });
-                });
-            });
+            showFileDetails(file);
         });
 
         openListDialogContainer.share.setOnClickListener(v -> {
@@ -1485,16 +1661,17 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
 
     private void enterSelect() {
         setViewVisibility(R.id.paste_operation, View.GONE);
-        setViewVisibility(R.id.select_operation, View.VISIBLE);
         setViewVisibility(R.id.quick_selection, View.VISIBLE);
         setViewVisibility(R.id.menu_list, View.GONE);
+        updateSelectionBars();
     }
 
     private void enterPaste() {
         setViewVisibility(R.id.select_operation, View.GONE);
         setViewVisibility(R.id.quick_selection, View.GONE);
-        setViewVisibility(R.id.paste_operation, View.VISIBLE);
         setViewVisibility(R.id.single_select_operation, View.GONE);
+        setViewVisibility(R.id.paste_operation, View.VISIBLE);
+        updatePasteButtonState();
     }
 
     private void enterOpenFile() {
