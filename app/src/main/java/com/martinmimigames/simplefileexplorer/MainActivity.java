@@ -22,6 +22,7 @@ import android.widget.*;
 import com.martinmimigames.simplefileexplorer.layout.DeleteConfirmationDialogContainer;
 import com.martinmimigames.simplefileexplorer.layout.DetailsDialogContainer;
 import com.martinmimigames.simplefileexplorer.layout.OpenListDialogContainer;
+import com.martinmimigames.simplefileexplorer.layout.SettingsDialogContainer;
 import com.martinmimigames.simplefileexplorer.view.ItemView;
 import mg.utils.clipboard.v1.ClipBoard;
 import mg.utils.helper.MainThread;
@@ -68,6 +69,8 @@ public class MainActivity extends Activity {
     private Dialog renameDialog;
     private Dialog detailsDialog;
     private Dialog zipDialog;
+    private Dialog settingsDialog;
+    private SettingsDialogContainer settingsContainer;
     private OpenListDialogContainer openListDialogContainer;
     private final Preferences preferences;
     private ConcurrentManager concurrentManager;
@@ -94,6 +97,7 @@ public class MainActivity extends Activity {
 
     private void setupUI() {
         setupTopBar();
+        setupSettingsDialog();
         setupMenu();
         setupSelectMenu();
         setupSingleSelectMenu();
@@ -121,6 +125,7 @@ public class MainActivity extends Activity {
         currentState.sorterAscending = save.getBoolean(Preferences.SORTER_FLIP, false);
         currentState.theme = save.getInt(Preferences.THEME_KEY, AppState.Theme.AMOLED_THEME);
         currentState.iconSize = ItemSize.clamp(save.getInt(Preferences.ICON_SIZE_KEY, ItemSize.DEFAULT));
+        currentState.thumbnailsEnabled = save.getBoolean(Preferences.THUMBNAILS_KEY, true);
 
         setTheme(getCurrentTheme());
 
@@ -185,17 +190,21 @@ public class MainActivity extends Activity {
         return (name == null || name.isEmpty()) ? folder.getAbsolutePath() : name;
     }
 
-    private String getSorterLabel() {
+    private String getSortByLabel() {
         final String name = switch (currentState.sorterName) {
-            case AppState.Sorters.DESCENDING_MODIFIED_TIME_SORTER_TAG -> "modified";
-            case AppState.Sorters.DESCENDING_FILE_SIZE_TAG -> "size";
-            default -> "name";
+            case AppState.Sorters.DESCENDING_MODIFIED_TIME_SORTER_TAG -> "Modified";
+            case AppState.Sorters.DESCENDING_FILE_SIZE_SORTER_TAG -> "Size";
+            default -> "Name";
         };
-        return "Sort: " + name + (currentState.sorterAscending ? ", ascending" : ", descending");
+        return "Sort by: " + name;
+    }
+
+    private String getSortDirectionLabel() {
+        return "Direction: " + (currentState.sorterAscending ? "Ascending" : "Descending");
     }
 
     private static String getHiddenLabel(final boolean shown) {
-        return "Show hidden files: " + (shown ? "on" : "off");
+        return "Show hidden files: " + (shown ? "On" : "Off");
     }
 
     private String getIconSizeLabel() {
@@ -246,6 +255,7 @@ public class MainActivity extends Activity {
         saveEditor.putBoolean(Preferences.SORTER_FLIP, currentState.sorterAscending);
         saveEditor.putInt(Preferences.THEME_KEY, currentState.theme);
         saveEditor.putInt(Preferences.ICON_SIZE_KEY, currentState.iconSize);
+        saveEditor.putBoolean(Preferences.THUMBNAILS_KEY, currentState.thumbnailsEnabled);
 
         saveEditor.commit();
     }
@@ -266,6 +276,7 @@ public class MainActivity extends Activity {
         dismissQuietly(createDirectoryDialog);
         dismissQuietly(renameDialog);
         dismissQuietly(zipDialog);
+        dismissQuietly(settingsDialog);
         if (permissionManager != null) permissionManager.dismiss();
     }
 
@@ -375,8 +386,8 @@ public class MainActivity extends Activity {
                         if (Thread.currentThread().isInterrupted()) return false;
                         final String fileType = FileProvider.getFileType(item);
                         switch (fileType.split("/")[0]) {
-                            case "image" -> addThumbnailItem(R.drawable.ic_image, R.attr.textMuted, item);
-                            case "video" -> addThumbnailItem(R.drawable.ic_video, R.attr.textMuted, item);
+                            case "image" -> addMediaItem(R.drawable.ic_image, R.attr.textMuted, item);
+                            case "video" -> addMediaItem(R.drawable.ic_video, R.attr.textMuted, item);
                             case "audio" -> addItem(R.drawable.ic_audio, R.attr.textMuted, item);
                             case "application" -> {
                                 if (fileType.contains("application/octet-stream"))
@@ -558,6 +569,14 @@ public class MainActivity extends Activity {
                 shortTabOnButton, longPressOnButton);
     }
 
+    private void addMediaItem(final int iconRes, final int iconColorAttr, final File file) {
+        if (currentState.thumbnailsEnabled) {
+            addThumbnailItem(iconRes, iconColorAttr, file);
+        } else {
+            addItem(iconRes, iconColorAttr, file);
+        }
+    }
+
     private void addThumbnailItem(final int iconRes, final int iconColorAttr, final File file) {
         final ItemView item = new ItemView(this, mainListView, iconRes, iconColorAttr, file, true,
                 currentState.iconSize, shortTabOnButton, longPressOnButton);
@@ -724,71 +743,105 @@ public class MainActivity extends Activity {
         });
     }
 
-    @SuppressLint("SetTextI18n")
-    private void setupMenu() {
-        setViewVisibility(R.id.menu_list, View.GONE);
+    private void setupSettingsDialog() {
+        settingsDialog = new Dialog(this, getCurrentDialogTheme());
+        settingsDialog.setTitle("Settings");
+        settingsContainer = new SettingsDialogContainer(this);
+        settingsDialog.setContentView(settingsContainer.base);
 
-        final TextView themeToggle = findViewById(R.id.menu_toggle_theme);
-        themeToggle.setText("Theme: " + switch (currentState.theme) {
+        settingsContainer.close.setOnClickListener(v -> settingsDialog.dismiss());
+
+        settingsContainer.theme.setOnClickListener(v -> {
+            currentState.theme = switch (currentState.theme) {
+                case AppState.Theme.LIGHT_THEME -> AppState.Theme.DARK_THEME;
+                case AppState.Theme.DARK_THEME -> AppState.Theme.AMOLED_THEME;
+                case AppState.Theme.AMOLED_THEME -> AppState.Theme.SYSTEM_THEME;
+                default -> AppState.Theme.LIGHT_THEME;
+            };
+            preferences.getSharedPreferences().edit()
+                    .putInt(Preferences.THEME_KEY, currentState.theme).apply();
+            settingsDialog.dismiss();
+            setTheme(getCurrentTheme());
+            recreate();
+        });
+
+        settingsContainer.iconSize.setOnClickListener(v -> {
+            currentState.iconSize = ItemSize.next(currentState.iconSize);
+            preferences.getSharedPreferences().edit()
+                    .putInt(Preferences.ICON_SIZE_KEY, currentState.iconSize).apply();
+            refreshSettingsLabels();
+            listItem(currentState.filePath);
+        });
+
+        settingsContainer.thumbnails.setOnClickListener(v -> {
+            currentState.thumbnailsEnabled = !currentState.thumbnailsEnabled;
+            preferences.getSharedPreferences().edit()
+                    .putBoolean(Preferences.THUMBNAILS_KEY, currentState.thumbnailsEnabled).apply();
+            refreshSettingsLabels();
+            listItem(currentState.filePath);
+        });
+
+        settingsContainer.sortBy.setOnClickListener(v -> {
+            currentState.sorterName = switch (currentState.sorterName) {
+                case AppState.Sorters.DESCENDING_CHARACTER_SORTER_TAG ->
+                        AppState.Sorters.DESCENDING_MODIFIED_TIME_SORTER_TAG;
+                case AppState.Sorters.DESCENDING_MODIFIED_TIME_SORTER_TAG ->
+                        AppState.Sorters.DESCENDING_FILE_SIZE_SORTER_TAG;
+                default -> AppState.Sorters.DESCENDING_CHARACTER_SORTER_TAG;
+            };
+            preferences.getSharedPreferences().edit()
+                    .putString(Preferences.SORTER_KEY, currentState.sorterName).apply();
+            refreshSettingsLabels();
+            listItem(currentState.filePath);
+        });
+
+        settingsContainer.sortDirection.setOnClickListener(v -> {
+            currentState.sorterAscending = !currentState.sorterAscending;
+            preferences.getSharedPreferences().edit()
+                    .putBoolean(Preferences.SORTER_FLIP, currentState.sorterAscending).apply();
+            refreshSettingsLabels();
+            listItem(currentState.filePath);
+        });
+
+        settingsContainer.hidden.setOnClickListener(v -> {
+            allowHiddenFileDisplay = !allowHiddenFileDisplay;
+            preferences.getSharedPreferences().edit()
+                    .putBoolean(Preferences.TOGGLE_HIDDEN_KEY, allowHiddenFileDisplay).apply();
+            refreshSettingsLabels();
+            listItem(currentState.filePath);
+        });
+
+        settingsContainer.clearCache.setOnClickListener(v -> {
+            if (thumbnailLoader != null) thumbnailLoader.clearDiskCache();
+            ToastHelper.showShort(this, "Thumbnail cache cleared");
+        });
+    }
+
+    @SuppressLint("SetTextI18n")
+    private void refreshSettingsLabels() {
+        if (settingsContainer == null) return;
+        settingsContainer.theme.setText("Theme: " + switch (currentState.theme) {
             case AppState.Theme.LIGHT_THEME -> "Light";
             case AppState.Theme.SYSTEM_THEME -> "System";
             case AppState.Theme.AMOLED_THEME -> "AMOLED";
             default -> "Dark";
         });
-        themeToggle.setOnClickListener(v -> {
-            currentState.theme = switch (currentState.theme) {
-                case AppState.Theme.LIGHT_THEME -> AppState.Theme.DARK_THEME;
-                case AppState.Theme.DARK_THEME -> AppState.Theme.AMOLED_THEME;
-                case AppState.Theme.AMOLED_THEME ->
-                        (Build.VERSION.SDK_INT >= Build.VERSION_CODES.FROYO) ? AppState.Theme.SYSTEM_THEME : AppState.Theme.LIGHT_THEME;
-                default -> AppState.Theme.LIGHT_THEME;
-            };
-            preferences.getSharedPreferences().edit()
-                    .putInt(Preferences.THEME_KEY, currentState.theme).commit();
+        settingsContainer.iconSize.setText(getIconSizeLabel());
+        settingsContainer.thumbnails.setText("Thumbnails: " + (currentState.thumbnailsEnabled ? "On" : "Off"));
+        settingsContainer.sortBy.setText(getSortByLabel());
+        settingsContainer.sortDirection.setText(getSortDirectionLabel());
+        settingsContainer.hidden.setText(getHiddenLabel(allowHiddenFileDisplay));
+    }
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.HONEYCOMB) {
-                setTheme(getCurrentTheme());
-                recreate();
-            } else {
-                ToastHelper.showShort(this, "Reopen the app to apply");
-            }
-        });
+    private void setupMenu() {
+        setViewVisibility(R.id.menu_list, View.GONE);
 
-        final TextView hiddenToggle = findViewById(R.id.menu_toggle_hidden);
-        hiddenToggle.setText(getHiddenLabel(allowHiddenFileDisplay));
-        hiddenToggle.setOnClickListener(v -> {
-            allowHiddenFileDisplay = !allowHiddenFileDisplay;
-            hiddenToggle.setText(getHiddenLabel(allowHiddenFileDisplay));
-            listItem(currentState.filePath);
+        final TextView settingsButton = findViewById(R.id.menu_settings);
+        settingsButton.setText("Settings");
+        settingsButton.setOnClickListener(v -> {
+            refreshSettingsLabels();
             setViewVisibility(R.id.menu_list, View.GONE);
-        });
-
-        final TextView iconSizeButton = findViewById(R.id.menu_toggle_icon_size);
-        iconSizeButton.setText(getIconSizeLabel());
-        iconSizeButton.setOnClickListener(v -> {
-            currentState.iconSize = ItemSize.next(currentState.iconSize);
-            iconSizeButton.setText(getIconSizeLabel());
-            preferences.getSharedPreferences().edit()
-                    .putInt(Preferences.ICON_SIZE_KEY, currentState.iconSize).commit();
-            listItem(currentState.filePath);
-            setViewVisibility(R.id.menu_list, View.GONE);
-        });
-
-        final TextView sorterButton = findViewById(R.id.menu_sorter);
-        sorterButton.setText(getSorterLabel());
-        sorterButton.setOnClickListener(v -> {
-            currentState.sorterAscending = !currentState.sorterAscending;
-            if (!currentState.sorterAscending) {
-                currentState.sorterName = switch (currentState.sorterName) {
-                    case AppState.Sorters.DESCENDING_CHARACTER_SORTER_TAG ->
-                            AppState.Sorters.DESCENDING_MODIFIED_TIME_SORTER_TAG;
-                    case AppState.Sorters.DESCENDING_MODIFIED_TIME_SORTER_TAG ->
-                            AppState.Sorters.DESCENDING_FILE_SIZE_TAG;
-                    default -> AppState.Sorters.DESCENDING_CHARACTER_SORTER_TAG;
-                };
-            }
-            sorterButton.setText(getSorterLabel());
-            listItem(currentState.filePath);
+            settingsDialog.show();
         });
 
         findViewById(R.id.menu_create_new_directory)
@@ -1324,6 +1377,7 @@ public class MainActivity extends Activity {
         private File parent;
         private int theme;
         private int iconSize;
+        private boolean thumbnailsEnabled;
         byte mode;
 
         @TargetApi(Build.VERSION_CODES.FROYO)

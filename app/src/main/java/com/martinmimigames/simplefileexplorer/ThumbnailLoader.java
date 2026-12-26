@@ -157,6 +157,26 @@ public final class ThumbnailLoader {
         }
     }
 
+    /**
+     * Removes cached thumbnail files from the app cache directory and clears
+     * the in-memory cache.
+     */
+    public void clearDiskCache() {
+        trimMemory();
+        executor.execute(() -> {
+            synchronized (diskLock) {
+                if (cacheDir != null) {
+                    final File[] files = cacheDir.listFiles();
+                    if (files != null) {
+                        for (File file : files) FileOperation.delete(file);
+                    }
+                }
+                diskEstimate.set(0L);
+                diskEstimateReady = true;
+            }
+        });
+    }
+
     // ---------------------------------------------------------------------
     // Memory cache
     // ---------------------------------------------------------------------

@@ -170,28 +170,11 @@
       tools:ignore="RtlHardcoded">
 
       <Button
-        android:id="@+id/menu_toggle_theme"
+        android:id="@+id/menu_settings"
         style="@style/menuItemStyle"
         android:layout_width="match_parent"
-        android:layout_height="44dp" />
-
-      <Button
-        android:id="@+id/menu_toggle_hidden"
-        style="@style/menuItemStyle"
-        android:layout_width="match_parent"
-        android:layout_height="44dp" />
-
-      <Button
-        android:id="@+id/menu_toggle_icon_size"
-        style="@style/menuItemStyle"
-        android:layout_width="match_parent"
-        android:layout_height="44dp" />
-
-      <Button
-        android:id="@+id/menu_sorter"
-        style="@style/menuItemStyle"
-        android:layout_width="match_parent"
-        android:layout_height="44dp" />
+        android:layout_height="44dp"
+        android:text="Settings" />
 
       <Button
         android:id="@+id/menu_create_new_directory"
