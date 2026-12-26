@@ -1,6 +1,9 @@
 package com.martinmimigames.simplefileexplorer.layout;
 
 import android.app.Activity;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -88,7 +91,27 @@ public final class SettingsDialogContainer {
         button.setTextSize(14);
         button.setAllCaps(false);
         button.setTextColor(Ui.color(activity, R.attr.foreground));
-        button.setBackgroundResource(Ui.drawableRes(activity, R.attr.ghostBackground));
+
+        // Thin light-gray outline around each option, with a subtle pressed state.
+        final float radius = Ui.dp(activity, 10);
+        final int strokeWidth = Math.max(1, Ui.dp(activity, 1));
+        final int strokeColor = 0xFFC8C8C8;
+        final GradientDrawable normal = new GradientDrawable();
+        normal.setShape(GradientDrawable.RECTANGLE);
+        normal.setCornerRadius(radius);
+        normal.setColor(Color.TRANSPARENT);
+        normal.setStroke(strokeWidth, strokeColor);
+        final GradientDrawable pressed = new GradientDrawable();
+        pressed.setShape(GradientDrawable.RECTANGLE);
+        pressed.setCornerRadius(radius);
+        pressed.setColor(0x33C8C8C8);
+        pressed.setStroke(strokeWidth, strokeColor);
+        final StateListDrawable background = new StateListDrawable();
+        background.addState(new int[]{android.R.attr.state_pressed}, pressed);
+        background.addState(new int[]{android.R.attr.state_focused}, pressed);
+        background.addState(new int[]{}, normal);
+        button.setBackground(background);
+
         button.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
         final int padH = Ui.dp(activity, 12);
         button.setPadding(padH, 0, padH, 0);
