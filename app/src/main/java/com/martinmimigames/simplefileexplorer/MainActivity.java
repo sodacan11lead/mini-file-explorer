@@ -23,6 +23,7 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewTreeObserver;
 import android.widget.*;
 import com.martinmimigames.simplefileexplorer.layout.DeleteConfirmationDialogContainer;
 import com.martinmimigames.simplefileexplorer.layout.DetailsDialogContainer;
@@ -49,6 +50,14 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
     private static final int ONGOING_OPERATION_ID = Integer.MAX_VALUE;
     private static final int LOADING_VIEW_ID = Integer.MAX_VALUE - 1;
     private static final int NOTIFICATION_REQUEST_CODE = 4202;
+    private static final String STATE_FILTER = "state_filter";
+    private static final String STATE_SCROLL = "state_scroll";
+    private static final String STATE_SELECTED = "state_selected";
+    private static final String STATE_MODE = "state_mode";
+    private static final String STATE_CUT = "state_cut";
+    private static final String STATE_TASK_MODE = "state_task_mode";
+    private static final String STATE_TASK_SOURCES = "state_task_sources";
+    private static final String STATE_TASK_DESTINATIONS = "state_task_destinations";
     private final ShortTabOnButton shortTabOnButton;
     private final LongPressOnButton longPressOnButton;
     private final ArrayList<File> currentSelectedFiles;
@@ -77,8 +86,15 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
     private final Preferences preferences;
     private ConcurrentManager concurrentManager;
     private boolean fileTaskRunning;
-    private Runnable pendingAfterNotificationPermission;
     private BroadcastReceiver fileTaskReceiver;
+    private String pendingFilterText;
+    private int pendingScrollY;
+    private String[] pendingSelectedPaths;
+    private byte pendingMode = AppState.Mode.IDLE;
+    private boolean pendingIsCutElseCopy;
+    private String pendingTaskMode;
+    private String[] pendingTaskSources;
+    private String[] pendingTaskDestinations;
 
     public MainActivity() {
         concurrentManager = new ConcurrentManager();
@@ -118,6 +134,14 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
 
         if (savedInstanceState != null) {
             currentState.filePath = savedInstanceState.getString(Preferences.FILE_PATH_KEY);
+            pendingFilterText = savedInstanceState.getString(STATE_FILTER);
+            pendingScrollY = savedInstanceState.getInt(STATE_SCROLL, 0);
+            pendingSelectedPaths = savedInstanceState.getStringArray(STATE_SELECTED);
+            pendingMode = savedInstanceState.getByte(STATE_MODE, AppState.Mode.IDLE);
+            pendingIsCutElseCopy = savedInstanceState.getBoolean(STATE_CUT, false);
+            pendingTaskMode = savedInstanceState.getString(STATE_TASK_MODE);
+            pendingTaskSources = savedInstanceState.getStringArray(STATE_TASK_SOURCES);
+            pendingTaskDestinations = savedInstanceState.getStringArray(STATE_TASK_DESTINATIONS);
         }
 
         preferences.onCreate(this);
@@ -133,6 +157,12 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
         setTheme(getCurrentTheme());
 
         setContentView(R.layout.activity_main);
+
+        if (pendingFilterText != null && !pendingFilterText.isEmpty()) {
+            final EditText restoredFilter = findViewById(R.id.filter);
+            restoredFilter.setText(pendingFilterText);
+            restoredFilter.setSelection(restoredFilter.getText().length());
+        }
 
         permissionManager = new PermissionManager(this, getCurrentDialogTheme());
 
@@ -155,6 +185,10 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
         zipController = new ZipController(this);
         settingsController = new SettingsController(this);
         registerFileTaskReceiver();
+        if (FileTaskService.isRunning()) {
+            fileTaskRunning = true;
+            beginOperation();
+        }
 
         setupUI();
 
@@ -202,6 +236,23 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
     public void onSaveInstanceState(Bundle savedInstanceState) {
         super.onSaveInstanceState(savedInstanceState);
         savedInstanceState.putString(Preferences.FILE_PATH_KEY, currentState.filePath);
+        final EditText filterView = findViewById(R.id.filter);
+        if (filterView != null) {
+            savedInstanceState.putString(STATE_FILTER, filterView.getText().toString());
+        }
+        if (listScrollView != null) {
+            savedInstanceState.putInt(STATE_SCROLL, listScrollView.getScrollY());
+        }
+        savedInstanceState.putByte(STATE_MODE, currentState.mode);
+        savedInstanceState.putBoolean(STATE_CUT, isCutElseCopy);
+        final String[] selected = new String[currentSelectedFiles.size()];
+        for (int i = 0; i < selected.length; i++) {
+            selected[i] = currentSelectedFiles.get(i).getAbsolutePath();
+        }
+        savedInstanceState.putStringArray(STATE_SELECTED, selected);
+        savedInstanceState.putString(STATE_TASK_MODE, pendingTaskMode);
+        savedInstanceState.putStringArray(STATE_TASK_SOURCES, pendingTaskSources);
+        savedInstanceState.putStringArray(STATE_TASK_DESTINATIONS, pendingTaskDestinations);
     }
 
     @Override
@@ -233,9 +284,15 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == NOTIFICATION_REQUEST_CODE) {
-            final Runnable pending = pendingAfterNotificationPermission;
-            pendingAfterNotificationPermission = null;
-            if (pending != null) pending.run();
+            final String mode = pendingTaskMode;
+            final String[] sources = pendingTaskSources;
+            final String[] destinations = pendingTaskDestinations;
+            pendingTaskMode = null;
+            pendingTaskSources = null;
+            pendingTaskDestinations = null;
+            if (mode != null && sources != null) {
+                startFileTask(mode, sources, destinations);
+            }
             return;
         }
         if (requestCode != PermissionManager.REQUEST_CODE) return;
@@ -260,7 +317,9 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
     @Override
     protected void onStop() {
         super.onStop();
-        changeMode(AppState.Mode.IDLE);
+        if (!isChangingConfigurations()) {
+            changeMode(AppState.Mode.IDLE);
+        }
 
         var saveEditor = preferences.getSharedPreferences().edit();
         saveEditor.putBoolean(Preferences.TOGGLE_HIDDEN_KEY, currentState.showHidden);
@@ -450,8 +509,77 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
         }
 
         removeLoadingIndicator();
+        runOnUiThread(this::applyPendingListState);
         thumbnailCoordinator.schedule();
         return true;
+    }
+
+    /**
+     * Restores filter, selection, mode and scroll position saved across a
+     * configuration change (for example screen rotation) once the new rows
+     * have been added to the list.
+     */
+    private void applyPendingListState() {
+        if (destroyed || isFinishing()) return;
+        final byte mode = pendingMode;
+        final String[] selected = pendingSelectedPaths;
+        final int scrollY = pendingScrollY;
+        final boolean cut = pendingIsCutElseCopy;
+        pendingMode = AppState.Mode.IDLE;
+        pendingSelectedPaths = null;
+        pendingScrollY = 0;
+        pendingIsCutElseCopy = false;
+
+        if (mode != AppState.Mode.IDLE && selected != null && selected.length > 0) {
+            currentSelectedFiles.clear();
+            for (int i = 0; i < selected.length; i++) {
+                final ItemView match = findItemByPath(selected[i]);
+                if (match != null) {
+                    currentSelectedFiles.add(match.file);
+                    match.setActive(true);
+                }
+            }
+            if (!currentSelectedFiles.isEmpty()) {
+                if (mode == AppState.Mode.PASTE) {
+                    currentState.mode = AppState.Mode.PASTE;
+                    isCutElseCopy = cut;
+                    enterPaste();
+                } else if (mode == AppState.Mode.SELECT) {
+                    currentState.mode = AppState.Mode.SELECT;
+                    enterSelect();
+                    setViewVisibility(R.id.single_select_operation,
+                            currentSelectedFiles.size() == 1 ? View.VISIBLE : View.GONE);
+                } else {
+                    enterIdle();
+                }
+            } else {
+                enterIdle();
+            }
+        }
+
+        if (scrollY > 0) {
+            final ScrollView scroll = listScrollView;
+            final int targetY = scrollY;
+            scroll.getViewTreeObserver().addOnGlobalLayoutListener(
+                    new ViewTreeObserver.OnGlobalLayoutListener() {
+                        @Override
+                        public void onGlobalLayout() {
+                            scroll.scrollTo(0, targetY);
+                            scroll.getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                        }
+                    });
+        }
+    }
+
+    private ItemView findItemByPath(String path) {
+        for (int i = 0; i < mainListView.getChildCount(); i++) {
+            final View view = mainListView.getChildAt(i);
+            if (view instanceof ItemView item
+                    && item.file.getAbsolutePath().equals(path)) {
+                return item;
+            }
+        }
+        return null;
     }
 
     private void removeLoadingIndicator() {
@@ -970,19 +1098,22 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
             targetPaths[i] = targets.get(i).getAbsolutePath();
         }
         final String mode = cut ? FileTaskService.MODE_MOVE : FileTaskService.MODE_COPY;
-        ensureNotificationPermission(() -> startFileTask(mode, sourcePaths, targetPaths));
+        ensureNotificationPermission(mode, sourcePaths, targetPaths);
     }
 
-    private void ensureNotificationPermission(final Runnable action) {
+    private void ensureNotificationPermission(final String mode, final String[] sources,
+                                              final String[] destinations) {
         if (Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) {
-            pendingAfterNotificationPermission = action;
+            pendingTaskMode = mode;
+            pendingTaskSources = sources;
+            pendingTaskDestinations = destinations;
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},
                     NOTIFICATION_REQUEST_CODE);
             return;
         }
-        action.run();
+        startFileTask(mode, sources, destinations);
     }
 
     private void startFileTask(final String mode, final String[] sources,
@@ -1215,8 +1346,7 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
             for (int i = 0; i < selectedFiles.length; i++) {
                 paths[i] = selectedFiles[i].getAbsolutePath();
             }
-            ensureNotificationPermission(() ->
-                    startFileTask(FileTaskService.MODE_DELETE, paths, null));
+            ensureNotificationPermission(FileTaskService.MODE_DELETE, paths, null);
         });
         deleteConfirmationDialogContainer.cancel.setOnClickListener(v -> {
             deleteConfirmationDialog.dismiss();

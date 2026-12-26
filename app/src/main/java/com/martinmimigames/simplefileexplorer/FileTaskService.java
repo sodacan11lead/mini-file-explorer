@@ -44,6 +44,7 @@ public final class FileTaskService extends Service {
 
     private static final String CHANNEL_ID = "file_operations";
     private static final int NOTIFICATION_ID = 1001;
+    private static final AtomicBoolean ACTIVE = new AtomicBoolean(false);
 
     private final AtomicBoolean cancelled = new AtomicBoolean(false);
     private final AtomicBoolean running = new AtomicBoolean(false);
@@ -53,6 +54,14 @@ public final class FileTaskService extends Service {
     private volatile long doneBytes = 0L;
     private volatile String currentName = "";
     private long lastNotifyTime;
+
+    /**
+     * Whether a file task is currently running. Lets a recreated activity
+     * restore its operation state after a configuration change.
+     */
+    public static boolean isRunning() {
+        return ACTIVE.get();
+    }
 
     @Override
     public void onCreate() {
@@ -84,6 +93,7 @@ public final class FileTaskService extends Service {
             stopSelf(startId);
             return START_NOT_STICKY;
         }
+        ACTIVE.set(true);
         cancelled.set(false);
         final String mode = intent.getStringExtra(EXTRA_MODE);
         final String[] sources = intent.getStringArrayExtra(EXTRA_SOURCES);
@@ -185,6 +195,7 @@ public final class FileTaskService extends Service {
         else if (success) status = STATUS_COMPLETED;
         else status = STATUS_FAILED;
         running.set(false);
+        ACTIVE.set(false);
         stopForegroundCompat();
         sendFinished(status);
         stopSelf();
@@ -278,6 +289,7 @@ public final class FileTaskService extends Service {
     @Override
     public void onDestroy() {
         cancelled.set(true);
+        ACTIVE.set(false);
         if (executor != null) executor.shutdownNow();
         super.onDestroy();
     }

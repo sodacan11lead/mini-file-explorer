@@ -163,6 +163,10 @@ app/src/main/java/com/martinmimigames/simplefileexplorer/
     Cancel action (plus the runtime `POST_NOTIFICATIONS` request on Android
     13+). Pasting over existing items asks Replace / Keep both / Skip / Cancel,
     and copy operations check free space before starting.
+  - Configuration-change state restore: filter text, list scroll position,
+    selection and paste/cut mode survive rotation. A running file task is
+    reattached from `FileTaskService.isRunning()` and a pending notification
+    permission request is resumed after recreation.
 
 ## Credits
 
