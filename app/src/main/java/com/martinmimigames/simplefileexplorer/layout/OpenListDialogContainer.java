@@ -1,6 +1,7 @@
 package com.martinmimigames.simplefileexplorer.layout;
 
 import android.app.Activity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -12,6 +13,8 @@ public class OpenListDialogContainer {
     public final LinearLayout base;
 
     public final Button open;
+
+    public final Button extract;
 
     public final Button details;
 
@@ -31,11 +34,14 @@ public class OpenListDialogContainer {
                 LinearLayout.LayoutParams.WRAP_CONTENT));
 
         open = createButton(activity, "Open", true, R.attr.primaryButtonText);
+        extract = createButton(activity, "Extract", false, R.attr.foreground);
+        extract.setVisibility(View.GONE);
         details = createButton(activity, "Details", false, R.attr.foreground);
         share = createButton(activity, "Share", false, R.attr.foreground);
         cancel = createButton(activity, "Cancel", false, R.attr.textSecondary);
 
         add(base, open, gap);
+        add(base, extract, gap);
         add(base, details, gap);
         add(base, share, gap);
         add(base, cancel, gap);

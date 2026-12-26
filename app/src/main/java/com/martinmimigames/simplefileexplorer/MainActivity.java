@@ -67,6 +67,8 @@ public class MainActivity extends Activity {
     private Dialog createDirectoryDialog;
     private Dialog renameDialog;
     private Dialog detailsDialog;
+    private Dialog zipDialog;
+    private OpenListDialogContainer openListDialogContainer;
     private final Preferences preferences;
     private ConcurrentManager concurrentManager;
 
@@ -100,6 +102,7 @@ public class MainActivity extends Activity {
         setupRenameDialog();
         setupDeleteDialog();
         setupCreateDirectoryDialog();
+        setupZipDialog();
     }
 
     @Override
@@ -262,6 +265,7 @@ public class MainActivity extends Activity {
         dismissQuietly(deleteConfirmationDialog);
         dismissQuietly(createDirectoryDialog);
         dismissQuietly(renameDialog);
+        dismissQuietly(zipDialog);
         if (permissionManager != null) permissionManager.dismiss();
     }
 
@@ -860,6 +864,8 @@ public class MainActivity extends Activity {
             ((EditText) renameDialog.findViewById(R.id.new_name)).setText(currentSelectedFiles.get(0).getName());
             renameDialog.show();
         });
+
+        findViewById(R.id.single_select_zip).setOnClickListener(v -> openZipDialog());
     }
 
     private void setupSelectMenu() {
@@ -871,6 +877,7 @@ public class MainActivity extends Activity {
             isCutElseCopy = false;
             currentState.changeTo(AppState.Mode.PASTE);
         });
+        findViewById(R.id.select_zip).setOnClickListener(v -> openZipDialog());
 
         findViewById(R.id.select_delete).setOnClickListener(v -> {
             if (currentSelectedFiles.isEmpty()) return;
@@ -970,7 +977,7 @@ public class MainActivity extends Activity {
 
     private void setupOpenListDialogue() {
         openListDialog = new Dialog(this, getCurrentDialogTheme());
-        var openListDialogContainer = new OpenListDialogContainer(this);
+        openListDialogContainer = new OpenListDialogContainer(this);
         openListDialog.setContentView(openListDialogContainer.base);
         openListDialogContainer.open.setOnClickListener(v -> {
             if (currentSelectedFiles.isEmpty()) {
@@ -982,6 +989,17 @@ public class MainActivity extends Activity {
             openListDialog.dismiss();
             fopen.open(file);
             currentState.changeTo(AppState.Mode.IDLE);
+        });
+        openListDialogContainer.extract.setOnClickListener(v -> {
+            if (currentSelectedFiles.isEmpty()) {
+                openListDialog.dismiss();
+                currentState.changeTo(AppState.Mode.IDLE);
+                return;
+            }
+            final File file = currentSelectedFiles.get(0);
+            openListDialog.dismiss();
+            currentState.changeTo(AppState.Mode.IDLE);
+            extractArchive(file);
         });
 
         detailsDialog = new Dialog(this, getCurrentDialogTheme());
@@ -1163,6 +1181,118 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void openZipDialog() {
+        final File[] selection = getSelectedFiles();
+        if (selection.length == 0) return;
+        String suggestion;
+        if (selection.length == 1) {
+            final File source = selection[0];
+            String base = source.getName();
+            if (source.isFile()) {
+                final int dot = base.lastIndexOf('.');
+                if (dot > 0) base = base.substring(0, dot);
+            }
+            if (base.isEmpty()) base = "archive";
+            suggestion = base + ".zip";
+        } else {
+            suggestion = "archive.zip";
+        }
+        ((EditText) zipDialog.findViewById(R.id.zip_name_input)).setText(suggestion);
+        zipDialog.show();
+    }
+
+    private void setupZipDialog() {
+        zipDialog = new Dialog(this, getCurrentDialogTheme());
+        zipDialog.setTitle("Create ZIP");
+        zipDialog.setContentView(R.layout.zip_name);
+        zipDialog.findViewById(R.id.zip_name_cancel).setOnClickListener(v -> zipDialog.dismiss());
+        zipDialog.findViewById(R.id.zip_name_create).setOnClickListener(v -> {
+            final File[] selection = getSelectedFiles();
+            if (selection.length == 0) {
+                zipDialog.dismiss();
+                return;
+            }
+            String name = ((EditText) zipDialog.findViewById(R.id.zip_name_input)).getText().toString().trim();
+            if (name.isEmpty()) {
+                ToastHelper.showShort(this, "Enter an archive name");
+                return;
+            }
+            if (!name.toLowerCase(Locale.ENGLISH).endsWith(".zip")) name = name + ".zip";
+            if (!isValidFileName(name)) {
+                ToastHelper.showShort(this, "Enter a valid name");
+                return;
+            }
+            final String currentPath = currentState.filePath;
+            if (currentPath == null) {
+                ToastHelper.showShort(this, "Open a folder first");
+                return;
+            }
+            final File target = new File(currentPath, name);
+            if (target.exists()) {
+                ToastHelper.showShort(this, "That name is already in use");
+                return;
+            }
+            zipDialog.dismiss();
+            currentState.changeTo(AppState.Mode.IDLE);
+            final String archiveName = name;
+            beginOperation();
+            executor.execute(() -> {
+                boolean created = false;
+                try {
+                    created = ZipOperation.create(selection, target);
+                } finally {
+                    endOperation();
+                }
+                final boolean success = created;
+                runOnUiThread(() -> {
+                    ToastHelper.showShort(getApplicationContext(), success
+                            ? "Created " + archiveName : "Could not create " + archiveName);
+                    if (!isFinishing() && !destroyed) listItem(currentState.filePath);
+                });
+            });
+        });
+    }
+
+    private void extractArchive(final File zip) {
+        final File parent = zip.getParentFile();
+        if (parent == null) {
+            ToastHelper.showShort(this, "Could not extract " + zip.getName());
+            return;
+        }
+        final File destination = uniqueExtractDir(parent, zip);
+        beginOperation();
+        executor.execute(() -> {
+            boolean extracted = false;
+            try {
+                extracted = ZipOperation.extract(zip, destination);
+            } finally {
+                endOperation();
+            }
+            final boolean success = extracted;
+            runOnUiThread(() -> {
+                ToastHelper.showShort(getApplicationContext(), success
+                        ? "Extracted to " + destination.getName()
+                        : "Could not extract " + zip.getName());
+                if (!isFinishing() && !destroyed) listItem(currentState.filePath);
+            });
+        });
+    }
+
+    private static File uniqueExtractDir(final File parent, final File zip) {
+        String base = zip.getName();
+        if (base.toLowerCase(Locale.ENGLISH).endsWith(".zip")) {
+            base = base.substring(0, base.length() - 4);
+        }
+        if (base.isEmpty()) base = "extracted";
+        File dir = new File(parent, base);
+        int suffix = 1;
+        while (dir.exists()) {
+            dir = new File(parent, base + " (" + suffix + ")");
+            suffix++;
+        }
+        return dir;
+    }
+
     /**
      * Loop call function for each entry item stored in mainListView.
      * Must be called in uiThread to avoid threading issues.
@@ -1299,6 +1429,8 @@ public class MainActivity extends Activity {
                     currentSelectedFiles.add(file);
 
                     openListDialog.setTitle(file.getName());
+                    openListDialogContainer.extract.setVisibility(
+                            ZipOperation.isZip(file) ? View.VISIBLE : View.GONE);
                     openListDialog.show();
                 }
             }
