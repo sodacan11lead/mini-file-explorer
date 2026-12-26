@@ -3,31 +3,48 @@ package com.martinmimigames.simplefileexplorer.view;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.Outline;
 import android.graphics.PorterDuff;
+import android.os.Build;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import com.martinmimigames.simplefileexplorer.R;
+import com.martinmimigames.simplefileexplorer.ThumbnailLoader;
 import com.martinmimigames.simplefileexplorer.Ui;
 import mg.utils.helper.MainThread;
 
 import java.io.File;
+import java.util.concurrent.Future;
 
 @SuppressLint("ViewConstructor")
 public class ItemView extends LinearLayout {
     public final File file;
     private final View indicator;
+    private final ImageView icon;
+    private final int fallbackIconRes;
+    private final int fallbackColorAttr;
+    private final int iconPadding;
+    private final boolean thumbnailCapable;
+    private boolean thumbnailBound;
+    private boolean thumbnailFailed;
+    private Future<?> thumbnailTask;
 
     public ItemView(Context context, ViewGroup viewGroup, int iconRes, int iconColorAttr,
-                    final File file, OnClickListener onClickListener,
+                    final File file, boolean thumbnailCapable, OnClickListener onClickListener,
                     OnLongClickListener onLongClickListener) {
         super(context);
 
         this.file = file;
+        this.fallbackIconRes = iconRes;
+        this.fallbackColorAttr = iconColorAttr;
+        this.thumbnailCapable = thumbnailCapable;
+        this.iconPadding = Ui.dp(context, 8);
         setOrientation(HORIZONTAL);
         setGravity(Gravity.CENTER_VERTICAL);
         setClickable(true);
@@ -42,9 +59,18 @@ public class ItemView extends LinearLayout {
 
         LayoutInflater.from(context).inflate(R.layout.item_file, this, true);
         indicator = findViewById(R.id.item_indicator);
-
-        final ImageView icon = findViewById(R.id.item_icon);
+        icon = findViewById(R.id.item_icon);
         icon.setImageResource(iconRes);
+        if (thumbnailCapable && Build.VERSION.SDK_INT >= 21) {
+            icon.setClipToOutline(true);
+            final float radius = Ui.dp(context, 6);
+            icon.setOutlineProvider(new ViewOutlineProvider() {
+                @Override
+                public void getOutline(View view, Outline outline) {
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
+                }
+            });
+        }
         final TextView name = findViewById(R.id.item_name);
         name.setText(file.getName());
 
@@ -52,6 +78,52 @@ public class ItemView extends LinearLayout {
             icon.setColorFilter(Ui.color(context, iconColorAttr), PorterDuff.Mode.SRC_IN);
             viewGroup.addView(this);
         });
+    }
+
+    /**
+     * Starts loading the thumbnail for this row if it is not already loaded.
+     * Must be called on the main thread.
+     */
+    public void bindThumbnail(final ThumbnailLoader loader, final int targetPx) {
+        if (!thumbnailCapable || thumbnailBound || thumbnailFailed) return;
+        thumbnailBound = true;
+        final Object requestTag = new Object();
+        icon.setTag(requestTag);
+        thumbnailTask = loader.load(file, targetPx, bitmap -> {
+            if (icon.getTag() != requestTag) return;
+            thumbnailTask = null;
+            if (bitmap != null) {
+                icon.clearColorFilter();
+                icon.setPadding(0, 0, 0, 0);
+                icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                icon.setImageBitmap(bitmap);
+            } else {
+                thumbnailFailed = true;
+                showFallbackIcon();
+            }
+        });
+    }
+
+    /**
+     * Releases the thumbnail of this row (fallback icon is shown again) so
+     * off-screen bitmaps can be garbage collected. Main thread only.
+     */
+    public void unbindThumbnail() {
+        if (!thumbnailCapable || !thumbnailBound) return;
+        thumbnailBound = false;
+        icon.setTag(null);
+        final Future<?> task = thumbnailTask;
+        thumbnailTask = null;
+        if (task != null) task.cancel(true);
+        thumbnailFailed = false;
+        showFallbackIcon();
+    }
+
+    private void showFallbackIcon() {
+        icon.setImageResource(fallbackIconRes);
+        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        icon.setPadding(iconPadding, iconPadding, iconPadding, iconPadding);
+        icon.setColorFilter(Ui.color(getContext(), fallbackColorAttr), PorterDuff.Mode.SRC_IN);
     }
 
     /**

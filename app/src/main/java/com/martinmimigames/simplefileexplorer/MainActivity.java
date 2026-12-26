@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 import android.annotation.TargetApi;
 import android.app.Activity;
 import android.app.Dialog;
+import android.content.ComponentCallbacks2;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.PorterDuff;
@@ -33,6 +34,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Locale;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static android.Manifest.permission.READ_EXTERNAL_STORAGE;
@@ -53,6 +55,10 @@ public class MainActivity extends Activity {
     private final AtomicInteger operationCount = new AtomicInteger(0);
     private int detailsRequestId;
     private LinearLayout mainListView;
+    private ScrollView listScrollView;
+    private ThumbnailLoader thumbnailLoader;
+    private final ArrayList<ItemView> thumbnailItems = new ArrayList<>();
+    private final AtomicBoolean thumbnailPassScheduled = new AtomicBoolean(false);
     private boolean isCutElseCopy;
     private PermissionManager permissionManager;
     private Dialog openListDialog;
@@ -128,6 +134,10 @@ public class MainActivity extends Activity {
         }
 
         mainListView = findViewById(R.id.list);
+        listScrollView = findViewById(R.id.list_scroll);
+        thumbnailLoader = ThumbnailLoader.get(this);
+        listScrollView.getViewTreeObserver().addOnScrollChangedListener(
+                this::scheduleVisibleThumbnails);
 
         setupUI();
 
@@ -239,6 +249,7 @@ public class MainActivity extends Activity {
         if (concurrentManager.listFiles != null) concurrentManager.listFiles.cancel(true);
         if (concurrentManager.listFilesAwaitTermination != null)
             concurrentManager.listFilesAwaitTermination.cancel(true);
+        clearThumbnailItems();
         executor.shutdownNow();
         dismissQuietly(openListDialog);
         dismissQuietly(detailsDialog);
@@ -246,6 +257,19 @@ public class MainActivity extends Activity {
         dismissQuietly(createDirectoryDialog);
         dismissQuietly(renameDialog);
         if (permissionManager != null) permissionManager.dismiss();
+    }
+
+    @Override
+    public void onLowMemory() {
+        super.onLowMemory();
+        if (thumbnailLoader != null) thumbnailLoader.trimMemory();
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (thumbnailLoader != null && level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+            thumbnailLoader.trimMemory();
     }
 
     private static void dismissQuietly(Dialog dialog) {
@@ -341,8 +365,8 @@ public class MainActivity extends Activity {
                         if (Thread.currentThread().isInterrupted()) return false;
                         final String fileType = FileProvider.getFileType(item);
                         switch (fileType.split("/")[0]) {
-                            case "image" -> addItem(R.drawable.ic_image, R.attr.textMuted, item);
-                            case "video" -> addItem(R.drawable.ic_video, R.attr.textMuted, item);
+                            case "image" -> addThumbnailItem(R.drawable.ic_image, R.attr.textMuted, item);
+                            case "video" -> addThumbnailItem(R.drawable.ic_video, R.attr.textMuted, item);
                             case "audio" -> addItem(R.drawable.ic_audio, R.attr.textMuted, item);
                             case "application" -> {
                                 if (fileType.contains("application/octet-stream"))
@@ -383,6 +407,7 @@ public class MainActivity extends Activity {
         }
 
         removeLoadingIndicator();
+        scheduleVisibleThumbnails();
         return true;
     }
 
@@ -403,8 +428,11 @@ public class MainActivity extends Activity {
 
     private void filterItems(final String filterText) {
         final String filter = filterText == null ? "" : filterText.toLowerCase(Locale.ENGLISH);
-        runOnUiThread(() -> forEachItem(item -> item.setVisibility(
-                item.file.getName().toLowerCase(Locale.ENGLISH).contains(filter) ? View.VISIBLE : View.GONE)));
+        runOnUiThread(() -> {
+            forEachItem(item -> item.setVisibility(
+                    item.file.getName().toLowerCase(Locale.ENGLISH).contains(filter) ? View.VISIBLE : View.GONE));
+            scheduleVisibleThumbnails();
+        });
     }
 
     private void listItem(final File folder) {
@@ -437,6 +465,8 @@ public class MainActivity extends Activity {
             } catch (ExecutionException | InterruptedException | CancellationException ignored) {
             }
         }
+
+        clearThumbnailItems();
 
         final String filterText = filterView == null ? "" : filterView.getText().toString();
         final String sorterName = currentState.sorterName;
@@ -514,7 +544,60 @@ public class MainActivity extends Activity {
     }
 
     private void addItem(final int iconRes, final int iconColorAttr, final File file) {
-        new ItemView(this, mainListView, iconRes, iconColorAttr, file, shortTabOnButton, longPressOnButton);
+        new ItemView(this, mainListView, iconRes, iconColorAttr, file, false, shortTabOnButton, longPressOnButton);
+    }
+
+    private void addThumbnailItem(final int iconRes, final int iconColorAttr, final File file) {
+        final ItemView item = new ItemView(this, mainListView, iconRes, iconColorAttr, file, true,
+                shortTabOnButton, longPressOnButton);
+        synchronized (thumbnailItems) {
+            thumbnailItems.add(item);
+        }
+    }
+
+    private void clearThumbnailItems() {
+        final ItemView[] snapshot;
+        synchronized (thumbnailItems) {
+            snapshot = thumbnailItems.toArray(new ItemView[0]);
+            thumbnailItems.clear();
+        }
+        for (ItemView item : snapshot) item.unbindThumbnail();
+    }
+
+    private void scheduleVisibleThumbnails() {
+        if (!thumbnailPassScheduled.compareAndSet(false, true)) return;
+        MainThread.runDelayed(() -> {
+            thumbnailPassScheduled.set(false);
+            updateVisibleThumbnails();
+        }, 60);
+    }
+
+    private void updateVisibleThumbnails() {
+        if (destroyed || listScrollView == null || thumbnailLoader == null) return;
+        final int height = listScrollView.getHeight();
+        if (height <= 0) return;
+        final ItemView[] snapshot;
+        synchronized (thumbnailItems) {
+            if (thumbnailItems.isEmpty()) return;
+            snapshot = thumbnailItems.toArray(new ItemView[0]);
+        }
+        final int scrollY = listScrollView.getScrollY();
+        final int margin = height / 2;
+        final int top = scrollY - margin;
+        final int bottom = scrollY + height + margin;
+        final int targetPx = Ui.dp(this, 40);
+        for (ItemView item : snapshot) {
+            if (item.getParent() != mainListView) continue;
+            if (item.getVisibility() != View.VISIBLE) {
+                item.unbindThumbnail();
+                continue;
+            }
+            if (item.getBottom() >= top && item.getTop() <= bottom) {
+                item.bindThumbnail(thumbnailLoader, targetPx);
+            } else {
+                item.unbindThumbnail();
+            }
+        }
     }
 
     private void selectFiles(File file, View view) {
