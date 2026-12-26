@@ -143,7 +143,8 @@ app/src/main/java/com/martinmimigames/simplefileexplorer/
     selected items (written to a temporary file, then renamed) and extract
     `.zip` files from the file actions dialog with zip-slip rejection.
   - Grouped Settings dialog replacing the scattered menu toggles; the menu now
-    contains Settings, New folder and Switch storage. Added a thumbnails
+    contains Settings and New folder, while storage switching lives in a
+    drop-down button next to the folder title and path. Added a thumbnails
     on/off switch and a clear-thumbnail-cache action.
   - Default sort is now modified time, descending (preference key bumped to
     `sorter3` so the new default also applies to existing nightly installs).

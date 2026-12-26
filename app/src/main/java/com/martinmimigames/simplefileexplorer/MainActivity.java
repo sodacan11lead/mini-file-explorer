@@ -657,9 +657,11 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
     private void setupTopBar() {
         final int iconTint = Ui.color(this, R.attr.textSecondary);
         ((ImageButton) findViewById(R.id.back_button)).setColorFilter(iconTint, PorterDuff.Mode.SRC_IN);
+        ((ImageButton) findViewById(R.id.storage_button)).setColorFilter(iconTint, PorterDuff.Mode.SRC_IN);
         ((ImageButton) findViewById(R.id.menu_button)).setColorFilter(iconTint, PorterDuff.Mode.SRC_IN);
 
         findViewById(R.id.back_button).setOnClickListener(v -> handleBack());
+        findViewById(R.id.storage_button).setOnClickListener(v -> toggleStorageMenu());
 
         findViewById(R.id.menu_button).setOnClickListener(v -> {
             final View menuList = findViewById(R.id.menu_list);
@@ -713,57 +715,55 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
 
         // ensure drive list is not visible by default
         // visibility state is required
+        findViewById(R.id.drive_list).setVisibility(View.GONE);
+    }
+
+    private void toggleStorageMenu() {
         final LinearLayout storageList = findViewById(R.id.drive_list);
-        storageList.setVisibility(View.GONE);
+        if (storageList.getVisibility() == View.VISIBLE) {
+            storageList.setVisibility(View.GONE);
+            return;
+        }
+        setViewVisibility(R.id.menu_list, View.GONE);
 
-        findViewById(R.id.menu_quick_switch)
-                .setOnClickListener(v -> {
-                    setViewVisibility(R.id.menu_list, View.GONE);
+        // update storage list
+        storageList.removeAllViews();
+        var storages = FileOperation.getAllStorages(this);
+        final int entryGap = Ui.dp(this, 4);
+        final int ghostBackground = Ui.drawableRes(this, R.attr.ghostBackground);
+        final int textColor = Ui.color(this, R.attr.foreground);
+        boolean first = true;
+        for (var storage : storages) {
+            // skip unreadable folders
+            if (!storage.canRead()) continue;
 
-                    if (storageList.getVisibility() == View.VISIBLE) {
-                        storageList.setVisibility(View.GONE);
-                        return;
-                    }
+            var entry = new Button(this);
+            final LinearLayout.LayoutParams entryParams =
+                    new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            Ui.dp(this, 44)
+                    );
+            if (!first) entryParams.topMargin = entryGap;
+            first = false;
+            entry.setLayoutParams(entryParams);
+            entry.setBackgroundResource(ghostBackground);
+            entry.setTextColor(textColor);
+            entry.setTextSize(14);
+            entry.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+            entry.setText(storage.getPath());
+            entry.setOnClickListener(v2 -> {
+                storageList.setVisibility(View.GONE);
+                listItem(storage);
+            });
+            storageList.addView(entry);
+        }
 
-                    // update storage list
-                    storageList.removeAllViews();
-                    var storages = FileOperation.getAllStorages(this);
-                    final int entryGap = Ui.dp(this, 4);
-                    final int ghostBackground = Ui.drawableRes(this, R.attr.ghostBackground);
-                    final int textColor = Ui.color(this, R.attr.foreground);
-                    boolean first = true;
-                    for (var storage : storages) {
-                        // skip unreadable folders
-                        if (!storage.canRead()) continue;
-
-                        var entry = new Button(this);
-                        final LinearLayout.LayoutParams entryParams =
-                                new LinearLayout.LayoutParams(
-                                        LinearLayout.LayoutParams.MATCH_PARENT,
-                                        Ui.dp(this, 44)
-                                );
-                        if (!first) entryParams.topMargin = entryGap;
-                        first = false;
-                        entry.setLayoutParams(entryParams);
-                        entry.setBackgroundResource(ghostBackground);
-                        entry.setTextColor(textColor);
-                        entry.setTextSize(14);
-                        entry.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
-                        entry.setText(storage.getPath());
-                        entry.setOnClickListener(v2 -> {
-                            listItem(storage);
-                            setViewVisibility(R.id.drive_list, View.GONE);
-                        });
-                        storageList.addView(entry);
-                    }
-
-                    if (storageList.getChildCount() == 0) {
-                        ToastHelper.showShort(this, "No storage available");
-                        storageList.setVisibility(View.GONE);
-                    } else {
-                        storageList.setVisibility(View.VISIBLE);
-                    }
-                });
+        if (storageList.getChildCount() == 0) {
+            ToastHelper.showShort(this, "No storage available");
+            storageList.setVisibility(View.GONE);
+        } else {
+            storageList.setVisibility(View.VISIBLE);
+        }
     }
 
     private void setupSingleSelectMenu() {

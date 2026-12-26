@@ -61,6 +61,14 @@
       </LinearLayout>
 
       <ImageButton
+        android:id="@+id/storage_button"
+        style="@style/iconButtonStyle"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:contentDescription="Choose storage"
+        android:src="@drawable/ic_arrow_down" />
+
+      <ImageButton
         android:id="@+id/menu_button"
         style="@style/iconButtonStyle"
         android:layout_width="44dp"
@@ -182,13 +190,6 @@
         android:layout_width="match_parent"
         android:layout_height="44dp"
         android:text="New folder" />
-
-      <Button
-        android:id="@+id/menu_quick_switch"
-        style="@style/menuItemStyle"
-        android:layout_width="match_parent"
-        android:layout_height="44dp"
-        android:text="Switch storage" />
     </LinearLayout>
 
     <LinearLayout
