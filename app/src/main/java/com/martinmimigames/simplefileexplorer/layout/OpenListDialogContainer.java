@@ -14,6 +14,8 @@ public class OpenListDialogContainer {
 
     public final Button open;
 
+    public final Button browse;
+
     public final Button extract;
 
     public final Button details;
@@ -34,6 +36,8 @@ public class OpenListDialogContainer {
                 LinearLayout.LayoutParams.WRAP_CONTENT));
 
         open = createButton(activity, "Open", true, R.attr.primaryButtonText);
+        browse = createButton(activity, "Browse contents", false, R.attr.foreground);
+        browse.setVisibility(View.GONE);
         extract = createButton(activity, "Extract", false, R.attr.foreground);
         extract.setVisibility(View.GONE);
         details = createButton(activity, "Details", false, R.attr.foreground);
@@ -41,6 +45,7 @@ public class OpenListDialogContainer {
         cancel = createButton(activity, "Cancel", false, R.attr.textSecondary);
 
         add(base, open, gap);
+        add(base, browse, gap);
         add(base, extract, gap);
         add(base, details, gap);
         add(base, share, gap);

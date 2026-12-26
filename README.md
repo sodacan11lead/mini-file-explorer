@@ -22,8 +22,9 @@ GNU GPL v3 (see [LICENSE.md](LICENSE.md)).
   viewport, with a bounded memory cache and a 32 MB disk cache in the app cache
   directory (can be toggled off or cleared)
 - Icon and file name size presets: Compact, Normal, Large and Extra large
-- ZIP support: create ZIP archives from selected files/folders and extract
-  `.zip` archives into a new folder (with zip-slip protection)
+- ZIP support: browse the entries of a `.zip` without extracting, create ZIP
+  archives from selected files/folders and extract `.zip` archives into a new
+  folder (with zip-slip protection), all with progress and cancel support
 - Basic file operations: cut, copy, paste, rename and delete
 - Robust copy, move and delete operations: progress bar and Cancel action in a
   foreground notification, free-space check before copying, overwrite conflict
@@ -92,7 +93,8 @@ app/src/main/java/com/martinmimigames/simplefileexplorer/
   SettingsController.java      Grouped settings dialog and preferences
   layout/SettingsDialogContainer.java  Grouped settings panel UI
   ZipController.java           ZIP creation/extraction dialogs and tasks
-  ZipOperation.java            ZIP read/write helpers (java.util.zip only)
+  ZipOperation.java            ZIP read/write/list helpers (java.util.zip only)
+  layout/ZipContentsDialogContainer.java  Read-only ZIP entry browser
   FileTaskService.java         Foreground service with progress + cancel notification
   layout/PasteConflictDialogContainer.java  Overwrite conflict dialog
   ItemSize.java                Icon/name size presets
@@ -145,9 +147,12 @@ app/src/main/java/com/martinmimigames/simplefileexplorer/
     loading with off-screen release, EXIF orientation handling and API guards.
   - Icon and file name size presets, selectable from Settings and persisted in
     `SharedPreferences`.
-  - Native ZIP support using `java.util.zip`: create archives from one or many
-    selected items (written to a temporary file, then renamed) and extract
-    `.zip` files from the file actions dialog with zip-slip rejection.
+  - Native ZIP support using `java.util.zip`: browse archive entries without
+    extracting (name, size and folder summary, up to 500 rows shown), create
+    archives from one or many selected items (written to a temporary file,
+    then renamed) and extract `.zip` files from the file actions dialog with
+    zip-slip rejection. Creation and extraction run in `FileTaskService` with
+    a progress notification and Cancel action.
   - Grouped Settings dialog replacing the scattered menu toggles; the menu now
     contains Settings and New folder, while storage switching lives in a
     drop-down button next to the folder title and path. Added a thumbnails
@@ -156,6 +161,10 @@ app/src/main/java/com/martinmimigames/simplefileexplorer/
     `sorter3` so the new default also applies to existing nightly installs).
   - Refactored `MainActivity` into `AppState`, `ThumbnailCoordinator`,
     `SettingsController` and `ZipController`.
+  - Adaptive launcher icon (`mipmap-anydpi-v26` and `-v33` with monochrome
+    layer for themed icons) using a vector folder glyph on the dark app
+    background; the legacy density PNGs remain as fallback for Android 7 and
+    below.
   - Robust file operations: `FileOperation` now reports byte progress, supports
     cancellation, writes file copies atomically through a temporary file and
     provides total-size helpers. Copy, move and delete run in a native

@@ -12,6 +12,7 @@ import android.os.IBinder;
 import android.os.SystemClock;
 
 import java.io.File;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -32,11 +33,14 @@ public final class FileTaskService extends Service {
     public static final String EXTRA_MODE = "mode";
     public static final String EXTRA_SOURCES = "sources";
     public static final String EXTRA_DESTINATIONS = "destinations";
+    public static final String EXTRA_TARGET = "target";
     public static final String EXTRA_STATUS = "status";
 
     public static final String MODE_COPY = "copy";
     public static final String MODE_MOVE = "move";
     public static final String MODE_DELETE = "delete";
+    public static final String MODE_ZIP_CREATE = "zip_create";
+    public static final String MODE_ZIP_EXTRACT = "zip_extract";
 
     public static final String STATUS_COMPLETED = "completed";
     public static final String STATUS_CANCELLED = "cancelled";
@@ -88,101 +92,135 @@ public final class FileTaskService extends Service {
             stopSelf(startId);
             return START_NOT_STICKY;
         }
+        final String mode = intent.getStringExtra(EXTRA_MODE);
         if (!running.compareAndSet(false, true)) {
-            sendFinished(STATUS_FAILED);
+            sendFinished(STATUS_FAILED, mode);
             stopSelf(startId);
             return START_NOT_STICKY;
         }
         ACTIVE.set(true);
         cancelled.set(false);
-        final String mode = intent.getStringExtra(EXTRA_MODE);
         final String[] sources = intent.getStringArrayExtra(EXTRA_SOURCES);
         final String[] destinations = intent.getStringArrayExtra(EXTRA_DESTINATIONS);
-        final String label = MODE_DELETE.equals(mode) ? "Deleting"
-                : (MODE_MOVE.equals(mode) ? "Moving" : "Copying");
+        final String target = intent.getStringExtra(EXTRA_TARGET);
+        final String label = labelFor(mode);
         startForegroundCompat(buildNotification(label + "…", -1, true));
-        executor.execute(() -> runTask(mode, sources, destinations, label));
+        executor.execute(() -> runTask(mode, sources, destinations, target, label));
         return START_NOT_STICKY;
     }
 
+    private static String labelFor(String mode) {
+        if (MODE_DELETE.equals(mode)) return "Deleting";
+        if (MODE_MOVE.equals(mode)) return "Moving";
+        if (MODE_ZIP_CREATE.equals(mode)) return "Compressing";
+        if (MODE_ZIP_EXTRACT.equals(mode)) return "Extracting";
+        return "Copying";
+    }
+
     private void runTask(final String mode, final String[] sources,
-                         final String[] destinations, final String label) {
+                         final String[] destinations, final String target,
+                         final String label) {
         boolean success = true;
         boolean wasCancelled = false;
         try {
-            if (sources == null || sources.length == 0
-                    || (!MODE_DELETE.equals(mode)
-                    && (destinations == null || destinations.length != sources.length))) {
+            final FileOperation.ProgressListener listener = new FileOperation.ProgressListener() {
+                @Override
+                public void onProgress(long bytes) {
+                    doneBytes += bytes;
+                    publishProgress(label);
+                }
+
+                @Override
+                public boolean isCancelled() {
+                    return cancelled.get();
+                }
+            };
+            if (sources == null || sources.length == 0) {
+                success = false;
+            } else if (MODE_ZIP_CREATE.equals(mode)) {
+                if (target == null) {
+                    success = false;
+                } else {
+                    long total = 0L;
+                    final File[] files = new File[sources.length];
+                    for (int i = 0; i < sources.length; i++) {
+                        files[i] = new File(sources[i]);
+                        total += FileOperation.getTotalSize(files[i]);
+                    }
+                    beginProgress(total, new File(target).getName(), label);
+                    success = ZipOperation.create(files, new File(target), listener);
+                    if (cancelled.get()) wasCancelled = true;
+                }
+            } else if (MODE_ZIP_EXTRACT.equals(mode)) {
+                if (target == null) {
+                    success = false;
+                } else {
+                    final File zip = new File(sources[0]);
+                    final List<ZipOperation.EntryInfo> entries = ZipOperation.listEntries(zip);
+                    if (entries == null) {
+                        success = false;
+                    } else {
+                        long total = 0L;
+                        for (ZipOperation.EntryInfo entry : entries) total += entry.size;
+                        beginProgress(total, zip.getName(), label);
+                        success = ZipOperation.extract(zip, new File(target), listener);
+                        if (cancelled.get()) wasCancelled = true;
+                    }
+                }
+            } else if (MODE_DELETE.equals(mode)) {
+                long total = 0L;
+                for (String path : sources) total += FileOperation.getTotalSize(new File(path));
+                beginProgress(total, "", label);
+                for (String path : sources) {
+                    if (cancelled.get()) {
+                        wasCancelled = true;
+                        break;
+                    }
+                    final File file = new File(path);
+                    currentName = file.getName();
+                    publishProgress(label);
+                    if (!file.exists()) continue;
+                    if (!FileOperation.delete(file, listener)) {
+                        if (cancelled.get()) wasCancelled = true;
+                        else success = false;
+                        break;
+                    }
+                }
+            } else if (destinations == null || destinations.length != sources.length) {
                 success = false;
             } else {
                 long total = 0L;
-                for (String path : sources) {
-                    if (cancelled.get()) break;
-                    total += FileOperation.getTotalSize(new File(path));
-                }
-                totalBytes = Math.max(1L, total);
-                doneBytes = 0L;
-                currentName = "";
-                updateNotification(buildNotification(label + "…", 0, false));
-                final FileOperation.ProgressListener listener = new FileOperation.ProgressListener() {
-                    @Override
-                    public void onProgress(long bytes) {
-                        doneBytes += bytes;
-                        publishProgress(label);
+                for (String path : sources) total += FileOperation.getTotalSize(new File(path));
+                beginProgress(total, "", label);
+                final boolean move = MODE_MOVE.equals(mode);
+                for (int i = 0; i < sources.length; i++) {
+                    if (cancelled.get()) {
+                        wasCancelled = true;
+                        break;
                     }
-
-                    @Override
-                    public boolean isCancelled() {
-                        return cancelled.get();
+                    final File source = new File(sources[i]);
+                    final File destination = new File(destinations[i]);
+                    currentName = source.getName();
+                    publishProgress(label);
+                    if (source.isDirectory() && FileOperation.isSameOrDescendant(source, destination)) {
+                        success = false;
+                        break;
                     }
-                };
-                if (MODE_DELETE.equals(mode)) {
-                    for (String path : sources) {
-                        if (cancelled.get()) {
-                            wasCancelled = true;
-                            break;
-                        }
-                        final File file = new File(path);
-                        currentName = file.getName();
-                        publishProgress(label);
-                        if (!file.exists()) continue;
-                        if (!FileOperation.delete(file, listener)) {
-                            if (cancelled.get()) wasCancelled = true;
-                            else success = false;
-                            break;
-                        }
+                    if (destination.exists() && !destination.equals(source)
+                            && !FileOperation.delete(destination)) {
+                        success = false;
+                        break;
                     }
-                } else {
-                    final boolean move = MODE_MOVE.equals(mode);
-                    for (int i = 0; i < sources.length; i++) {
-                        if (cancelled.get()) {
-                            wasCancelled = true;
-                            break;
-                        }
-                        final File source = new File(sources[i]);
-                        final File target = new File(destinations[i]);
-                        currentName = source.getName();
-                        publishProgress(label);
-                        if (source.isDirectory() && FileOperation.isSameOrDescendant(source, target)) {
-                            success = false;
-                            break;
-                        }
-                        if (target.exists() && !target.equals(source)
-                                && !FileOperation.delete(target)) {
-                            success = false;
-                            break;
-                        }
-                        final boolean ok = move
-                                ? FileOperation.move(source, target, listener)
-                                : FileOperation.copy(source, target, listener);
-                        if (cancelled.get()) {
-                            wasCancelled = true;
-                            break;
-                        }
-                        if (!ok) {
-                            success = false;
-                            break;
-                        }
+                    final boolean ok = move
+                            ? FileOperation.move(source, destination, listener)
+                            : FileOperation.copy(source, destination, listener);
+                    if (cancelled.get()) {
+                        wasCancelled = true;
+                        break;
+                    }
+                    if (!ok) {
+                        success = false;
+                        break;
                     }
                 }
             }
@@ -197,8 +235,15 @@ public final class FileTaskService extends Service {
         running.set(false);
         ACTIVE.set(false);
         stopForegroundCompat();
-        sendFinished(status);
+        sendFinished(status, mode);
         stopSelf();
+    }
+
+    private void beginProgress(long total, String name, String label) {
+        totalBytes = Math.max(1L, total);
+        doneBytes = 0L;
+        currentName = name == null ? "" : name;
+        updateNotification(buildNotification(label + "…", 0, false));
     }
 
     private void publishProgress(final String label) {
@@ -242,7 +287,7 @@ public final class FileTaskService extends Service {
         if (Build.VERSION.SDK_INT >= 26 && notificationManager != null) {
             final NotificationChannel channel = new NotificationChannel(
                     CHANNEL_ID, "File operations", NotificationManager.IMPORTANCE_LOW);
-            channel.setDescription("Progress for copy, move and delete operations");
+            channel.setDescription("Progress for file and archive operations");
             channel.setShowBadge(false);
             notificationManager.createNotificationChannel(channel);
         }
@@ -279,10 +324,11 @@ public final class FileTaskService extends Service {
         return PendingIntent.getActivity(this, 2, intent, pendingIntentFlags());
     }
 
-    private void sendFinished(String status) {
+    private void sendFinished(String status, String mode) {
         final Intent intent = new Intent(ACTION_FINISHED);
         intent.setPackage(getPackageName());
         intent.putExtra(EXTRA_STATUS, status);
+        if (mode != null) intent.putExtra(EXTRA_MODE, mode);
         sendBroadcast(intent);
     }
 

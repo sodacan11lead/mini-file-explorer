@@ -9,7 +9,9 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
 import java.util.Enumeration;
+import java.util.List;
 import java.util.Locale;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -24,6 +26,52 @@ public final class ZipOperation {
     private ZipOperation() {
     }
 
+    /**
+     * Metadata of one entry inside an archive, used to browse ZIP contents.
+     */
+    public static final class EntryInfo {
+        public final String name;
+        public final long size;
+        public final boolean directory;
+
+        EntryInfo(String name, long size, boolean directory) {
+            this.name = name;
+            this.size = size;
+            this.directory = directory;
+        }
+    }
+
+    /**
+     * Lists the entries of {@code zip} without extracting anything. Returns
+     * null when the archive cannot be read.
+     */
+    public static List<EntryInfo> listEntries(File zip) {
+        if (zip == null || !zip.isFile()) return null;
+        ZipFile zipFile = null;
+        try {
+            zipFile = new ZipFile(zip);
+            final ArrayList<EntryInfo> entries = new ArrayList<>();
+            final Enumeration<? extends ZipEntry> enumeration = zipFile.entries();
+            while (enumeration.hasMoreElements()) {
+                final ZipEntry entry = enumeration.nextElement();
+                final String name = entry.getName();
+                if (name == null || name.isEmpty()) continue;
+                final long size = entry.getSize() > 0L ? entry.getSize() : 0L;
+                entries.add(new EntryInfo(name, size, entry.isDirectory()));
+            }
+            return entries;
+        } catch (IOException | RuntimeException e) {
+            return null;
+        } finally {
+            if (zipFile != null) {
+                try {
+                    zipFile.close();
+                } catch (IOException ignored) {
+                }
+            }
+        }
+    }
+
     public static boolean isZip(File file) {
         return file != null && file.isFile()
                 && file.getName().toLowerCase(Locale.ENGLISH).endsWith(".zip");
@@ -34,8 +82,18 @@ public final class ZipOperation {
      * would escape the destination folder are rejected.
      */
     public static boolean extract(File zip, File destDir) {
+        return extract(zip, destDir, null);
+    }
+
+    /**
+     * Extracts {@code zip} into {@code destDir} reporting progress through
+     * {@code listener} and stopping early when it is cancelled.
+     */
+    public static boolean extract(File zip, File destDir,
+                                  FileOperation.ProgressListener listener) {
         if (zip == null || destDir == null) return false;
         if (!zip.isFile() || destDir.exists()) return false;
+        if (isCancelled(listener)) return false;
         if (!destDir.mkdirs()) return false;
 
         ZipFile zipFile = null;
@@ -47,7 +105,7 @@ public final class ZipOperation {
             zipFile = new ZipFile(zip);
             final Enumeration<? extends ZipEntry> entries = zipFile.entries();
             while (entries.hasMoreElements()) {
-                if (Thread.currentThread().isInterrupted()) return false;
+                if (isCancelled(listener)) return false;
                 final ZipEntry entry = entries.nextElement();
                 final String entryName = entry.getName();
                 if (entryName == null || entryName.isEmpty()) continue;
@@ -68,11 +126,12 @@ public final class ZipOperation {
                 try {
                     in = new BufferedInputStream(zipFile.getInputStream(entry));
                     output = new BufferedOutputStream(new FileOutputStream(out));
-                    copy(in, output);
+                    copy(in, output, listener);
                 } finally {
                     closeQuietly(in);
                     closeQuietly(output);
                 }
+                if (isCancelled(listener)) return false;
                 if (entry.getTime() > 0L) {
                     try {
                         out.setLastModified(entry.getTime());
@@ -101,9 +160,19 @@ public final class ZipOperation {
      * first and then renamed.
      */
     public static boolean create(File[] sources, File target) {
+        return create(sources, target, null);
+    }
+
+    /**
+     * Creates a ZIP archive reporting processed bytes through
+     * {@code listener} and stopping early when it is cancelled.
+     */
+    public static boolean create(File[] sources, File target,
+                                 FileOperation.ProgressListener listener) {
         if (sources == null || sources.length == 0 || target == null) return false;
         final File parent = target.getParentFile();
         if (parent == null || !parent.isDirectory() || target.exists()) return false;
+        if (isCancelled(listener)) return false;
 
         final File temp = new File(parent, target.getName() + ".tmp");
         if (temp.exists()) FileOperation.delete(temp);
@@ -112,12 +181,13 @@ public final class ZipOperation {
         try {
             zip = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(temp)));
             for (File source : sources) {
-                if (source == null) return false;
-                if (!add(zip, source, source.getName())) return false;
+                if (source == null || isCancelled(listener)) return false;
+                if (!add(zip, source, source.getName(), listener)) return false;
             }
             zip.finish();
             closeQuietly(zip);
             zip = null;
+            if (isCancelled(listener)) return false;
             if (!temp.renameTo(target)) return false;
             success = true;
             return true;
@@ -134,9 +204,9 @@ public final class ZipOperation {
         }
     }
 
-    private static boolean add(ZipOutputStream zip, File source, String entryName)
-            throws IOException {
-        if (Thread.currentThread().isInterrupted()) return false;
+    private static boolean add(ZipOutputStream zip, File source, String entryName,
+                               FileOperation.ProgressListener listener) throws IOException {
+        if (isCancelled(listener)) return false;
         if (!source.exists()) return false;
         final String normalized = entryName.replace(File.separatorChar, '/');
         if (source.isDirectory()) {
@@ -148,7 +218,8 @@ public final class ZipOperation {
             final File[] children = source.listFiles();
             if (children == null) return false;
             for (File child : children) {
-                if (!add(zip, child, dirName + child.getName())) return false;
+                if (isCancelled(listener)
+                        || !add(zip, child, dirName + child.getName(), listener)) return false;
             }
             return true;
         }
@@ -163,8 +234,9 @@ public final class ZipOperation {
                 final byte[] buffer = new byte[BUFFER_SIZE];
                 int read;
                 while ((read = in.read(buffer)) != -1) {
-                    if (Thread.currentThread().isInterrupted()) return false;
+                    if (isCancelled(listener)) return false;
                     zip.write(buffer, 0, read);
+                    if (listener != null) listener.onProgress(read);
                 }
             } finally {
                 closeQuietly(in);
@@ -175,13 +247,19 @@ public final class ZipOperation {
         return false;
     }
 
-    private static void copy(InputStream in, OutputStream out) throws IOException {
+    private static void copy(InputStream in, OutputStream out,
+                             FileOperation.ProgressListener listener) throws IOException {
         final byte[] buffer = new byte[BUFFER_SIZE];
         int read;
         while ((read = in.read(buffer)) != -1) {
-            if (Thread.currentThread().isInterrupted()) throw new IOException("Interrupted");
+            if (isCancelled(listener)) throw new IOException("Cancelled");
             out.write(buffer, 0, read);
+            if (listener != null) listener.onProgress(read);
         }
+    }
+
+    private static boolean isCancelled(FileOperation.ProgressListener listener) {
+        return listener != null && listener.isCancelled();
     }
 
     private static void closeQuietly(Closeable closeable) {

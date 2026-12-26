@@ -58,6 +58,7 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
     private static final String STATE_TASK_MODE = "state_task_mode";
     private static final String STATE_TASK_SOURCES = "state_task_sources";
     private static final String STATE_TASK_DESTINATIONS = "state_task_destinations";
+    private static final String STATE_TASK_TARGET = "state_task_target";
     private final ShortTabOnButton shortTabOnButton;
     private final LongPressOnButton longPressOnButton;
     private final ArrayList<File> currentSelectedFiles;
@@ -95,6 +96,7 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
     private String pendingTaskMode;
     private String[] pendingTaskSources;
     private String[] pendingTaskDestinations;
+    private String pendingTaskTarget;
 
     public MainActivity() {
         concurrentManager = new ConcurrentManager();
@@ -142,6 +144,7 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
             pendingTaskMode = savedInstanceState.getString(STATE_TASK_MODE);
             pendingTaskSources = savedInstanceState.getStringArray(STATE_TASK_SOURCES);
             pendingTaskDestinations = savedInstanceState.getStringArray(STATE_TASK_DESTINATIONS);
+            pendingTaskTarget = savedInstanceState.getString(STATE_TASK_TARGET);
         }
 
         preferences.onCreate(this);
@@ -253,6 +256,7 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
         savedInstanceState.putString(STATE_TASK_MODE, pendingTaskMode);
         savedInstanceState.putStringArray(STATE_TASK_SOURCES, pendingTaskSources);
         savedInstanceState.putStringArray(STATE_TASK_DESTINATIONS, pendingTaskDestinations);
+        savedInstanceState.putString(STATE_TASK_TARGET, pendingTaskTarget);
     }
 
     @Override
@@ -287,11 +291,13 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
             final String mode = pendingTaskMode;
             final String[] sources = pendingTaskSources;
             final String[] destinations = pendingTaskDestinations;
+            final String target = pendingTaskTarget;
             pendingTaskMode = null;
             pendingTaskSources = null;
             pendingTaskDestinations = null;
+            pendingTaskTarget = null;
             if (mode != null && sources != null) {
-                startFileTask(mode, sources, destinations);
+                startFileTask(mode, sources, destinations, target);
             }
             return;
         }
@@ -1098,26 +1104,47 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
             targetPaths[i] = targets.get(i).getAbsolutePath();
         }
         final String mode = cut ? FileTaskService.MODE_MOVE : FileTaskService.MODE_COPY;
-        ensureNotificationPermission(mode, sourcePaths, targetPaths);
+        ensureNotificationPermission(mode, sourcePaths, targetPaths, null);
+    }
+
+    @Override
+    public void startZipTask(final String mode, final String[] sources, final String targetPath) {
+        if (fileTaskRunning) {
+            ToastHelper.showShort(this, "Another operation is in progress");
+            return;
+        }
+        if (FileTaskService.MODE_ZIP_CREATE.equals(mode) && sources != null) {
+            long needed = 0L;
+            for (String path : sources) needed += FileOperation.getTotalSize(new File(path));
+            final File targetFile = targetPath == null ? null : new File(targetPath);
+            final File parent = targetFile == null ? null : targetFile.getParentFile();
+            final long usable = parent == null ? 0L : parent.getUsableSpace();
+            if (usable > 0L && needed > usable) {
+                ToastHelper.showShort(this, "Not enough free space");
+                return;
+            }
+        }
+        ensureNotificationPermission(mode, sources, null, targetPath);
     }
 
     private void ensureNotificationPermission(final String mode, final String[] sources,
-                                              final String[] destinations) {
+                                              final String[] destinations, final String target) {
         if (Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) {
             pendingTaskMode = mode;
             pendingTaskSources = sources;
             pendingTaskDestinations = destinations;
+            pendingTaskTarget = target;
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},
                     NOTIFICATION_REQUEST_CODE);
             return;
         }
-        startFileTask(mode, sources, destinations);
+        startFileTask(mode, sources, destinations, target);
     }
 
     private void startFileTask(final String mode, final String[] sources,
-                               final String[] destinations) {
+                               final String[] destinations, final String target) {
         if (fileTaskRunning) {
             ToastHelper.showShort(this, "Another operation is in progress");
             return;
@@ -1130,6 +1157,9 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
                 .putExtra(FileTaskService.EXTRA_SOURCES, sources);
         if (destinations != null) {
             intent.putExtra(FileTaskService.EXTRA_DESTINATIONS, destinations);
+        }
+        if (target != null) {
+            intent.putExtra(FileTaskService.EXTRA_TARGET, target);
         }
         try {
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent);
@@ -1150,13 +1180,26 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
                 fileTaskRunning = false;
                 endOperation();
                 final String status = intent.getStringExtra(FileTaskService.EXTRA_STATUS);
+                final String mode = intent.getStringExtra(FileTaskService.EXTRA_MODE);
                 final String message;
                 if (FileTaskService.STATUS_CANCELLED.equals(status)) {
                     message = "Operation cancelled";
                 } else if (FileTaskService.STATUS_COMPLETED.equals(status)) {
-                    message = "Operation completed";
+                    if (FileTaskService.MODE_ZIP_CREATE.equals(mode)) {
+                        message = "Archive created";
+                    } else if (FileTaskService.MODE_ZIP_EXTRACT.equals(mode)) {
+                        message = "Archive extracted";
+                    } else {
+                        message = "Operation completed";
+                    }
                 } else {
-                    message = "Operation failed";
+                    if (FileTaskService.MODE_ZIP_CREATE.equals(mode)) {
+                        message = "Could not create archive";
+                    } else if (FileTaskService.MODE_ZIP_EXTRACT.equals(mode)) {
+                        message = "Could not extract archive";
+                    } else {
+                        message = "Operation failed";
+                    }
                 }
                 ToastHelper.showShort(getApplicationContext(), message);
                 if (!isFinishing() && !destroyed) listItem(currentState.filePath);
@@ -1201,6 +1244,17 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
             openListDialog.dismiss();
             fopen.open(file);
             changeMode(AppState.Mode.IDLE);
+        });
+        openListDialogContainer.browse.setOnClickListener(v -> {
+            if (currentSelectedFiles.isEmpty()) {
+                openListDialog.dismiss();
+                changeMode(AppState.Mode.IDLE);
+                return;
+            }
+            final File file = currentSelectedFiles.get(0);
+            openListDialog.dismiss();
+            changeMode(AppState.Mode.IDLE);
+            zipController.showContents(file);
         });
         openListDialogContainer.extract.setOnClickListener(v -> {
             if (currentSelectedFiles.isEmpty()) {
@@ -1346,7 +1400,7 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
             for (int i = 0; i < selectedFiles.length; i++) {
                 paths[i] = selectedFiles[i].getAbsolutePath();
             }
-            ensureNotificationPermission(FileTaskService.MODE_DELETE, paths, null);
+            ensureNotificationPermission(FileTaskService.MODE_DELETE, paths, null, null);
         });
         deleteConfirmationDialogContainer.cancel.setOnClickListener(v -> {
             deleteConfirmationDialog.dismiss();
@@ -1505,16 +1559,6 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
         changeMode(AppState.Mode.IDLE);
     }
 
-    @Override
-    public void startOperation() {
-        beginOperation();
-    }
-
-    @Override
-    public void finishOperation() {
-        endOperation();
-    }
-
     private class ShortTabOnButton implements View.OnClickListener {
         @Override
         public void onClick(final View view) {
@@ -1538,8 +1582,9 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
                     currentSelectedFiles.add(file);
 
                     openListDialog.setTitle(file.getName());
-                    openListDialogContainer.extract.setVisibility(
-                            ZipOperation.isZip(file) ? View.VISIBLE : View.GONE);
+                    final boolean isZip = ZipOperation.isZip(file);
+                    openListDialogContainer.browse.setVisibility(isZip ? View.VISIBLE : View.GONE);
+                    openListDialogContainer.extract.setVisibility(isZip ? View.VISIBLE : View.GONE);
                     openListDialog.show();
                 }
             }

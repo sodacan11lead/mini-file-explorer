@@ -3,14 +3,17 @@ package com.martinmimigames.simplefileexplorer;
 import android.app.Activity;
 import android.app.Dialog;
 import android.widget.EditText;
-import mg.utils.notify.ToastHelper;
+import com.martinmimigames.simplefileexplorer.layout.ZipContentsDialogContainer;
 
 import java.io.File;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 
 /**
- * Handles ZIP creation and extraction dialogs and background work.
+ * Handles ZIP dialogs: creating archives, extracting them and browsing the
+ * entries of an archive without extracting it. Background work runs in
+ * {@link FileTaskService} so it has progress and cancel support.
  */
 final class ZipController {
 
@@ -21,15 +24,16 @@ final class ZipController {
         File[] selectedFiles();
         ExecutorService executor();
         void leaveSelectionMode();
-        void startOperation();
-        void finishOperation();
-        void refreshFolder();
+        void startZipTask(String mode, String[] sources, String targetPath);
         void showToast(String message);
     }
 
     private final Host host;
     private final Activity activity;
     private final Dialog dialog;
+    private Dialog contentsDialog;
+    private ZipContentsDialogContainer contentsContainer;
+    private int contentsRequestId;
 
     ZipController(Host host) {
         this.host = host;
@@ -46,6 +50,17 @@ final class ZipController {
             if (dialog.isShowing()) dialog.dismiss();
         } catch (RuntimeException ignored) {
         }
+        dismissContents();
+    }
+
+    private void dismissContents() {
+        contentsRequestId++;
+        try {
+            if (contentsDialog != null && contentsDialog.isShowing()) contentsDialog.dismiss();
+        } catch (RuntimeException ignored) {
+        }
+        contentsDialog = null;
+        contentsContainer = null;
     }
 
     void openDialog() {
@@ -96,23 +111,9 @@ final class ZipController {
         }
         dialog.dismiss();
         host.leaveSelectionMode();
-        final String archiveName = name;
-        final ExecutorService executor = host.executor();
-        host.startOperation();
-        executor.execute(() -> {
-            boolean created = false;
-            try {
-                created = ZipOperation.create(selection, target);
-            } finally {
-                host.finishOperation();
-            }
-            final boolean success = created;
-            activity.runOnUiThread(() -> {
-                ToastHelper.showShort(activity.getApplicationContext(), success
-                        ? "Created " + archiveName : "Could not create " + archiveName);
-                if (!activity.isFinishing() && !activity.isDestroyed()) host.refreshFolder();
-            });
-        });
+        final String[] paths = new String[selection.length];
+        for (int i = 0; i < selection.length; i++) paths[i] = selection[i].getAbsolutePath();
+        host.startZipTask(FileTaskService.MODE_ZIP_CREATE, paths, target.getAbsolutePath());
     }
 
     void extract(final File zip) {
@@ -122,21 +123,39 @@ final class ZipController {
             return;
         }
         final File destination = uniqueExtractDir(parent, zip);
+        host.startZipTask(FileTaskService.MODE_ZIP_EXTRACT,
+                new String[]{zip.getAbsolutePath()}, destination.getAbsolutePath());
+    }
+
+    /**
+     * Loads the entry list of {@code zip} off the main thread and then shows
+     * the read-only contents browser.
+     */
+    void showContents(final File zip) {
+        dismissContents();
+        final int requestId = ++contentsRequestId;
         final ExecutorService executor = host.executor();
-        host.startOperation();
         executor.execute(() -> {
-            boolean extracted = false;
-            try {
-                extracted = ZipOperation.extract(zip, destination);
-            } finally {
-                host.finishOperation();
-            }
-            final boolean success = extracted;
+            if (Thread.currentThread().isInterrupted()) return;
+            final List<ZipOperation.EntryInfo> entries = ZipOperation.listEntries(zip);
             activity.runOnUiThread(() -> {
-                ToastHelper.showShort(activity.getApplicationContext(), success
-                        ? "Extracted to " + destination.getName()
-                        : "Could not extract " + zip.getName());
-                if (!activity.isFinishing() && !activity.isDestroyed()) host.refreshFolder();
+                if (requestId != contentsRequestId || activity.isFinishing()) return;
+                if (activity.isDestroyed()) return;
+                if (entries == null) {
+                    host.showToast("Could not read " + zip.getName());
+                    return;
+                }
+                contentsDialog = new Dialog(activity, host.dialogTheme());
+                contentsDialog.setTitle(zip.getName());
+                contentsContainer = new ZipContentsDialogContainer(activity, zip.getName(), entries);
+                contentsDialog.setContentView(contentsContainer.base);
+                contentsContainer.close.setOnClickListener(v -> dismissContents());
+                contentsContainer.extractAll.setOnClickListener(v -> {
+                    dismissContents();
+                    extract(zip);
+                });
+                contentsDialog.setOnCancelListener(d -> dismissContents());
+                contentsDialog.show();
             });
         });
     }
