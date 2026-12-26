@@ -396,7 +396,7 @@ public final class ThumbnailLoader {
         } finally {
             try {
                 retriever.release();
-            } catch (RuntimeException ignored) {
+            } catch (IOException | RuntimeException ignored) {
             }
         }
         if (frame == null) return null;
