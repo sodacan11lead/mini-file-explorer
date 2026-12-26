@@ -2,6 +2,9 @@ package com.martinmimigames.simplefileexplorer;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.util.DisplayMetrics;
+import android.view.Window;
+import android.view.WindowManager;
 import com.martinmimigames.simplefileexplorer.layout.SettingsDialogContainer;
 
 /**
@@ -107,6 +110,13 @@ final class SettingsController {
     void show() {
         refreshLabels();
         dialog.show();
+        final Window window = dialog.getWindow();
+        if (window == null) return;
+        final Activity activity = host.activity();
+        final DisplayMetrics metrics = activity.getResources().getDisplayMetrics();
+        final int maxWidth = Ui.dp(activity, 560);
+        final int width = Math.min((int) (metrics.widthPixels * 0.92f), maxWidth);
+        window.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT);
     }
 
     void dismiss() {
