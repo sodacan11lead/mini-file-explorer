@@ -15,9 +15,8 @@
   <uses-permission a:name="android.permission.POST_NOTIFICATIONS" />
 
   <application
-    a:icon="@mipmap/ic_launcher"
+    a:icon="@drawable/folder"
     a:label="Mini File Explorer"
-    a:roundIcon="@mipmap/ic_launcher"
     a:requestLegacyExternalStorage="true"
     a:resizeableActivity="true"
     a:theme="@style/app_theme.default"
