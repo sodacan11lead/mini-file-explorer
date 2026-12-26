@@ -15,13 +15,15 @@ public class DeleteConfirmationDialogContainer {
 
     public final TextView deleteList;
 
+    /** Yes button, placed on the right. */
     public final Button delete;
 
+    /** No button, placed on the left. */
     public final Button cancel;
 
     public DeleteConfirmationDialogContainer(Activity activity) {
         final int pad = Ui.dp(activity, 20);
-        final int gap = Ui.dp(activity, 4);
+        final int gap = Ui.dp(activity, 8);
 
         base = new LinearLayout(activity);
         base.setOrientation(LinearLayout.VERTICAL);
@@ -45,26 +47,36 @@ public class DeleteConfirmationDialogContainer {
                 ViewGroup.LayoutParams.WRAP_CONTENT));
         base.addView(scrollView);
 
-        delete = new Button(activity);
-        delete.setText("Delete");
-        delete.setTextSize(15);
-        delete.setTextColor(Ui.color(activity, R.attr.danger));
-        final LinearLayout.LayoutParams deleteParams = new LinearLayout.LayoutParams(
+        final LinearLayout buttonRow = new LinearLayout(activity);
+        buttonRow.setOrientation(LinearLayout.HORIZONTAL);
+        final LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
-        deleteParams.topMargin = gap;
-        delete.setLayoutParams(deleteParams);
-        base.addView(delete);
+        rowParams.topMargin = Ui.dp(activity, 8);
+        buttonRow.setLayoutParams(rowParams);
 
         cancel = new Button(activity);
-        cancel.setText("Cancel");
+        cancel.setText("No");
         cancel.setTextSize(15);
         cancel.setTextColor(Ui.color(activity, R.attr.textSecondary));
+        cancel.setBackgroundResource(Ui.drawableRes(activity, R.attr.ghostBackground));
         final LinearLayout.LayoutParams cancelParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        cancelParams.topMargin = gap;
+                0, Ui.dp(activity, 44), 1f);
+        cancelParams.rightMargin = gap / 2;
         cancel.setLayoutParams(cancelParams);
-        base.addView(cancel);
+        buttonRow.addView(cancel);
+
+        delete = new Button(activity);
+        delete.setText("Yes");
+        delete.setTextSize(15);
+        delete.setTextColor(Ui.color(activity, R.attr.danger));
+        delete.setBackgroundResource(Ui.drawableRes(activity, R.attr.ghostBackground));
+        final LinearLayout.LayoutParams deleteParams = new LinearLayout.LayoutParams(
+                0, Ui.dp(activity, 44), 1f);
+        deleteParams.leftMargin = gap / 2;
+        delete.setLayoutParams(deleteParams);
+        buttonRow.addView(delete);
+
+        base.addView(buttonRow);
     }
 }

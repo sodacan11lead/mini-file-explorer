@@ -176,13 +176,15 @@ app/src/main/java/com/martinmimigames/simplefileexplorer/
     selection and paste/cut mode survive rotation. A running file task is
     reattached from `FileTaskService.isRunning()` and a pending notification
     permission request is resumed after recreation.
-  - Reworked selection bars: single selection shows Open / Rename / Share /
-    More and multi-selection shows Cut / Copy / Share / Delete / More, with a
-    live selection label (file name or "N selected"). The More dialog offers
+  - Reworked selection bars: single selection shows Open / Rename / Delete /
+    More and multi-selection shows Cut / Copy / Delete / More, with a live
+    selection label (file name or "N selected"). Delete opens a confirmation
+    asking "Do you want to delete \"name\"?" (or lists the selected items)
+    with No on the left and Yes on the right. The More dialog offers
     type-aware options (Details, Copy path, Zip, Browse contents, Extract,
-    Cut, Copy, Delete, Zip selected, Deselect all). Share is disabled when
-    folders are selected, Cut/Copy confirm with a toast, and Paste is disabled
-    with a dimmed state when it does not apply.
+    Cut, Copy, Delete, Zip selected, Deselect all). The top quick-selection
+    Share is disabled when folders are selected, Cut/Copy confirm with a
+    toast, and Paste is disabled with a dimmed state when it does not apply.
 
 ## Credits
 

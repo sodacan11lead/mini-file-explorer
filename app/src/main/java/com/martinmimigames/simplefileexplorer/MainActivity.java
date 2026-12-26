@@ -931,14 +931,13 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
             renameDialog.show();
         });
 
-        findViewById(R.id.single_select_share).setOnClickListener(v -> shareSelection());
+        findViewById(R.id.single_select_delete).setOnClickListener(v -> showDeleteConfirmation());
         findViewById(R.id.single_select_more).setOnClickListener(v -> showSelectionMoreDialog());
     }
 
     private void setupSelectMenu() {
         findViewById(R.id.select_cut).setOnClickListener(v -> startCutOrCopy(true));
         findViewById(R.id.select_copy).setOnClickListener(v -> startCutOrCopy(false));
-        findViewById(R.id.select_share).setOnClickListener(v -> shareSelection());
         findViewById(R.id.select_delete).setOnClickListener(v -> showDeleteConfirmation());
         findViewById(R.id.select_more).setOnClickListener(v -> showSelectionMoreDialog());
 
@@ -1231,12 +1230,22 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
 
     private void showDeleteConfirmation() {
         if (currentSelectedFiles.isEmpty()) return;
-        StringBuilder list = new StringBuilder();
-        for (int i = 0; i < currentSelectedFiles.size(); i++) {
-            if (i > 0) list.append("\n");
-            list.append(currentSelectedFiles.get(i).getName());
+        final int count = currentSelectedFiles.size();
+        if (count == 1) {
+            final File file = currentSelectedFiles.get(0);
+            deleteConfirmationDialog.setTitle(file.isDirectory() ? "Delete folder?" : "Delete file?");
+            deleteConfirmationDialogContainer.deleteList.setText(
+                    "Do you want to delete \"" + file.getName() + "\"?");
+        } else {
+            final StringBuilder list = new StringBuilder("Do you want to delete these ")
+                    .append(count).append(" items?\n\n");
+            for (int i = 0; i < count; i++) {
+                if (i > 0) list.append("\n");
+                list.append(currentSelectedFiles.get(i).getName());
+            }
+            deleteConfirmationDialog.setTitle("Delete items?");
+            deleteConfirmationDialogContainer.deleteList.setText(list.toString());
         }
-        deleteConfirmationDialogContainer.deleteList.setText(list.toString());
         deleteConfirmationDialog.show();
     }
 
@@ -1356,7 +1365,6 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
             final File file = currentSelectedFiles.get(0);
             final TextView label = findViewById(R.id.single_select_label);
             if (label != null) label.setText("Selected: " + file.getName());
-            setControlEnabled(findViewById(R.id.single_select_share), file.isFile());
             setControlEnabled(findViewById(R.id.share_selected), file.isFile());
             setViewVisibility(R.id.single_select_operation, View.VISIBLE);
             setViewVisibility(R.id.select_operation, View.GONE);
@@ -1370,7 +1378,6 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
                     break;
                 }
             }
-            setControlEnabled(findViewById(R.id.select_share), allFiles);
             setControlEnabled(findViewById(R.id.share_selected), allFiles);
             setViewVisibility(R.id.select_operation, View.VISIBLE);
             setViewVisibility(R.id.single_select_operation, View.GONE);
@@ -1560,7 +1567,7 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
     private void setupDeleteDialog() {
         deleteConfirmationDialog = new Dialog(this, getCurrentDialogTheme());
         deleteConfirmationDialog.setCancelable(false);
-        deleteConfirmationDialog.setTitle("Delete selected items?");
+        deleteConfirmationDialog.setTitle("Delete?");
         deleteConfirmationDialogContainer = new DeleteConfirmationDialogContainer(this);
         deleteConfirmationDialog.setContentView(deleteConfirmationDialogContainer.base);
         deleteConfirmationDialogContainer.delete.setOnClickListener(v -> {
@@ -1578,10 +1585,7 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
             }
             ensureNotificationPermission(FileTaskService.MODE_DELETE, paths, null, null);
         });
-        deleteConfirmationDialogContainer.cancel.setOnClickListener(v -> {
-            deleteConfirmationDialog.dismiss();
-            changeMode(AppState.Mode.IDLE);
-        });
+        deleteConfirmationDialogContainer.cancel.setOnClickListener(v -> deleteConfirmationDialog.dismiss());
     }
 
     private void setupCreateDirectoryDialog() {
