@@ -1,11 +1,16 @@
 package com.martinmimigames.simplefileexplorer;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.annotation.TargetApi;
 import android.app.Activity;
 import android.app.Dialog;
+import android.content.BroadcastReceiver;
 import android.content.ComponentCallbacks2;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.PorterDuff;
 import android.graphics.Typeface;
@@ -22,6 +27,7 @@ import android.widget.*;
 import com.martinmimigames.simplefileexplorer.layout.DeleteConfirmationDialogContainer;
 import com.martinmimigames.simplefileexplorer.layout.DetailsDialogContainer;
 import com.martinmimigames.simplefileexplorer.layout.OpenListDialogContainer;
+import com.martinmimigames.simplefileexplorer.layout.PasteConflictDialogContainer;
 import com.martinmimigames.simplefileexplorer.view.ItemView;
 import mg.utils.clipboard.v1.ClipBoard;
 import mg.utils.helper.MainThread;
@@ -42,6 +48,7 @@ import static android.Manifest.permission.WRITE_EXTERNAL_STORAGE;
 public class MainActivity extends Activity implements SettingsController.Host, ZipController.Host {
     private static final int ONGOING_OPERATION_ID = Integer.MAX_VALUE;
     private static final int LOADING_VIEW_ID = Integer.MAX_VALUE - 1;
+    private static final int NOTIFICATION_REQUEST_CODE = 4202;
     private final ShortTabOnButton shortTabOnButton;
     private final LongPressOnButton longPressOnButton;
     private final ArrayList<File> currentSelectedFiles;
@@ -69,6 +76,9 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
     private OpenListDialogContainer openListDialogContainer;
     private final Preferences preferences;
     private ConcurrentManager concurrentManager;
+    private boolean fileTaskRunning;
+    private Runnable pendingAfterNotificationPermission;
+    private BroadcastReceiver fileTaskReceiver;
 
     public MainActivity() {
         concurrentManager = new ConcurrentManager();
@@ -144,6 +154,7 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
                 thumbnailCoordinator::schedule);
         zipController = new ZipController(this);
         settingsController = new SettingsController(this);
+        registerFileTaskReceiver();
 
         setupUI();
 
@@ -221,6 +232,12 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == NOTIFICATION_REQUEST_CODE) {
+            final Runnable pending = pendingAfterNotificationPermission;
+            pendingAfterNotificationPermission = null;
+            if (pending != null) pending.run();
+            return;
+        }
         if (requestCode != PermissionManager.REQUEST_CODE) return;
         if (permissionManager != null) permissionManager.onRequestPermissionsResult();
         if (permissionManager != null && permissionManager.havePermission(
@@ -276,6 +293,13 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
         if (zipController != null) zipController.dismiss();
         if (settingsController != null) settingsController.dismiss();
         if (permissionManager != null) permissionManager.dismiss();
+        if (fileTaskReceiver != null) {
+            try {
+                unregisterReceiver(fileTaskReceiver);
+            } catch (RuntimeException ignored) {
+            }
+            fileTaskReceiver = null;
+        }
     }
 
     @Override
@@ -849,26 +873,170 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
             final boolean cut = isCutElseCopy;
             changeMode(AppState.Mode.IDLE);
             if (selectedFiles.length == 0 || destinationPath == null) return;
-
-            beginOperation();
-            executor.execute(() -> {
-                try {
-                    for (File file : selectedFiles) {
-                        final File dst = new File(destinationPath, file.getName());
-                        final boolean success = cut ? FileOperation.move(file, dst) : FileOperation.copy(file, dst);
-                        if (!success) {
-                            ToastHelper.showShort(getApplicationContext(), "Could not paste " + file.getName());
-                        }
-                    }
-                } finally {
-                    endOperation();
-                    runOnUiThread(() -> {
-                        if (!isFinishing() && !destroyed) listItem(currentState.filePath);
-                    });
-                }
-            });
+            if (fileTaskRunning) {
+                ToastHelper.showShort(this, "Another operation is in progress");
+                return;
+            }
+            continuePasteResolution(selectedFiles, cut, destinationPath, 0,
+                    new ArrayList<>(), new ArrayList<>());
         });
         findViewById(R.id.paste_cancel).setOnClickListener(v -> changeMode(AppState.Mode.IDLE));
+    }
+
+    private void continuePasteResolution(final File[] sources, final boolean cut,
+                                         final String destinationPath, final int index,
+                                         final ArrayList<File> acceptedSources,
+                                         final ArrayList<File> acceptedTargets) {
+        int i = index;
+        while (i < sources.length) {
+            final File source = sources[i];
+            final File target = new File(destinationPath, source.getName());
+            if (source.getAbsolutePath().equals(target.getAbsolutePath())) {
+                // Pasting an item into the folder it already lives in.
+                if (!cut) {
+                    acceptedSources.add(source);
+                    acceptedTargets.add(FileOperation.uniqueDestination(target));
+                }
+                i++;
+                continue;
+            }
+            if (!target.exists()) {
+                acceptedSources.add(source);
+                acceptedTargets.add(target);
+                i++;
+                continue;
+            }
+            showPasteConflictDialog(sources, cut, destinationPath, i,
+                    acceptedSources, acceptedTargets, source, target);
+            return;
+        }
+        startPasteService(acceptedSources, acceptedTargets, cut, destinationPath);
+    }
+
+    private void showPasteConflictDialog(final File[] sources, final boolean cut,
+                                         final String destinationPath, final int index,
+                                         final ArrayList<File> acceptedSources,
+                                         final ArrayList<File> acceptedTargets,
+                                         final File source, final File target) {
+        final Dialog dialog = new Dialog(this, getCurrentDialogTheme());
+        dialog.setTitle("File already exists");
+        final PasteConflictDialogContainer container = new PasteConflictDialogContainer(this,
+                "\"" + target.getName() + "\" already exists in this folder.");
+        dialog.setContentView(container.base);
+        container.replace.setOnClickListener(v -> {
+            dialog.dismiss();
+            acceptedSources.add(source);
+            acceptedTargets.add(target);
+            continuePasteResolution(sources, cut, destinationPath, index + 1,
+                    acceptedSources, acceptedTargets);
+        });
+        container.keepBoth.setOnClickListener(v -> {
+            dialog.dismiss();
+            acceptedSources.add(source);
+            acceptedTargets.add(FileOperation.uniqueDestination(target));
+            continuePasteResolution(sources, cut, destinationPath, index + 1,
+                    acceptedSources, acceptedTargets);
+        });
+        container.skip.setOnClickListener(v -> {
+            dialog.dismiss();
+            continuePasteResolution(sources, cut, destinationPath, index + 1,
+                    acceptedSources, acceptedTargets);
+        });
+        container.cancel.setOnClickListener(v -> dialog.dismiss());
+        dialog.show();
+    }
+
+    private void startPasteService(final ArrayList<File> sources,
+                                   final ArrayList<File> targets,
+                                   final boolean cut, final String destinationPath) {
+        if (sources.isEmpty()) return;
+        if (fileTaskRunning) {
+            ToastHelper.showShort(this, "Another operation is in progress");
+            return;
+        }
+        if (!cut) {
+            long needed = 0L;
+            for (File source : sources) needed += FileOperation.getTotalSize(source);
+            final long usable = new File(destinationPath).getUsableSpace();
+            if (usable > 0L && needed > usable) {
+                ToastHelper.showShort(this, "Not enough free space");
+                return;
+            }
+        }
+        final String[] sourcePaths = new String[sources.size()];
+        final String[] targetPaths = new String[sources.size()];
+        for (int i = 0; i < sources.size(); i++) {
+            sourcePaths[i] = sources.get(i).getAbsolutePath();
+            targetPaths[i] = targets.get(i).getAbsolutePath();
+        }
+        final String mode = cut ? FileTaskService.MODE_MOVE : FileTaskService.MODE_COPY;
+        ensureNotificationPermission(() -> startFileTask(mode, sourcePaths, targetPaths));
+    }
+
+    private void ensureNotificationPermission(final Runnable action) {
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            pendingAfterNotificationPermission = action;
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                    NOTIFICATION_REQUEST_CODE);
+            return;
+        }
+        action.run();
+    }
+
+    private void startFileTask(final String mode, final String[] sources,
+                               final String[] destinations) {
+        if (fileTaskRunning) {
+            ToastHelper.showShort(this, "Another operation is in progress");
+            return;
+        }
+        fileTaskRunning = true;
+        beginOperation();
+        final Intent intent = new Intent(this, FileTaskService.class)
+                .setAction(FileTaskService.ACTION_START)
+                .putExtra(FileTaskService.EXTRA_MODE, mode)
+                .putExtra(FileTaskService.EXTRA_SOURCES, sources);
+        if (destinations != null) {
+            intent.putExtra(FileTaskService.EXTRA_DESTINATIONS, destinations);
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent);
+            else startService(intent);
+        } catch (RuntimeException e) {
+            fileTaskRunning = false;
+            endOperation();
+            ToastHelper.showShort(this, "Could not start operation");
+        }
+    }
+
+    private void registerFileTaskReceiver() {
+        fileTaskReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                if (intent == null
+                        || !FileTaskService.ACTION_FINISHED.equals(intent.getAction())) return;
+                fileTaskRunning = false;
+                endOperation();
+                final String status = intent.getStringExtra(FileTaskService.EXTRA_STATUS);
+                final String message;
+                if (FileTaskService.STATUS_CANCELLED.equals(status)) {
+                    message = "Operation cancelled";
+                } else if (FileTaskService.STATUS_COMPLETED.equals(status)) {
+                    message = "Operation completed";
+                } else {
+                    message = "Operation failed";
+                }
+                ToastHelper.showShort(getApplicationContext(), message);
+                if (!isFinishing() && !destroyed) listItem(currentState.filePath);
+            }
+        };
+        final IntentFilter filter = new IntentFilter(FileTaskService.ACTION_FINISHED);
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(fileTaskReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(fileTaskReceiver, filter);
+        }
     }
 
     private void setViewVisibility(int id, int visibility) {
@@ -1039,22 +1207,16 @@ public class MainActivity extends Activity implements SettingsController.Host, Z
             deleteConfirmationDialog.dismiss();
             changeMode(AppState.Mode.IDLE);
             if (selectedFiles.length == 0) return;
-
-            beginOperation();
-            executor.execute(() -> {
-                try {
-                    for (File file : selectedFiles) {
-                        if (!FileOperation.delete(file)) {
-                            ToastHelper.showShort(getApplicationContext(), "Could not delete " + file.getName());
-                        }
-                    }
-                } finally {
-                    endOperation();
-                    runOnUiThread(() -> {
-                        if (!isFinishing() && !destroyed) listItem(currentState.filePath);
-                    });
-                }
-            });
+            if (fileTaskRunning) {
+                ToastHelper.showShort(this, "Another operation is in progress");
+                return;
+            }
+            final String[] paths = new String[selectedFiles.length];
+            for (int i = 0; i < selectedFiles.length; i++) {
+                paths[i] = selectedFiles[i].getAbsolutePath();
+            }
+            ensureNotificationPermission(() ->
+                    startFileTask(FileTaskService.MODE_DELETE, paths, null));
         });
         deleteConfirmationDialogContainer.cancel.setOnClickListener(v -> {
             deleteConfirmationDialog.dismiss();

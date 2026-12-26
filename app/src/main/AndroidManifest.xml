@@ -9,6 +9,9 @@
   <uses-permission
     a:name="android.permission.MANAGE_EXTERNAL_STORAGE"
     tools:ignore="ScopedStorage" />
+  <uses-permission a:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission a:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+  <uses-permission a:name="android.permission.POST_NOTIFICATIONS" />
 
   <application
     a:icon="@mipmap/ic_launcher"
@@ -18,6 +21,11 @@
     a:resizeableActivity="true"
     a:theme="@style/app_theme.amoled"
     tools:targetApi="n">
+
+    <service
+      a:name=".FileTaskService"
+      a:exported="false"
+      a:foregroundServiceType="dataSync" />
 
     <provider
       a:name=".FileProvider"

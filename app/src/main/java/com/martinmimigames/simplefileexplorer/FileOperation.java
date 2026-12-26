@@ -19,6 +19,19 @@ import java.util.LinkedHashSet;
 
 public class FileOperation {
 
+    /**
+     * Receives incremental progress (bytes processed) and lets long running
+     * operations stop early. Callbacks run on the calling background thread.
+     */
+    public interface ProgressListener {
+        void onProgress(long bytes);
+        boolean isCancelled();
+    }
+
+    private static boolean isCancelled(final ProgressListener listener) {
+        return listener != null && listener.isCancelled();
+    }
+
     public static File[] getAllStorages(final Context context) {
         final LinkedHashSet<String> paths = new LinkedHashSet<>();
 
@@ -71,7 +84,7 @@ public class FileOperation {
      * Returns true when {@code file} is {@code ancestor} itself or is located
      * inside the {@code ancestor} directory.
      */
-    private static boolean isSameOrDescendant(final File ancestor, final File file) {
+    static boolean isSameOrDescendant(final File ancestor, final File file) {
         String ancestorPath;
         String filePath;
         try {
@@ -92,6 +105,45 @@ public class FileOperation {
         final File parent = dst.getParentFile();
         final String copyName = getMiddleName(dst) + "(copy)" + getNameExtension(dst);
         return parent == null ? new File(copyName) : new File(parent, copyName);
+    }
+
+    /**
+     * Returns a destination that does not exist yet, using "(copy)", "(copy 2)"
+     * and so on when needed.
+     */
+    public static File uniqueDestination(final File dst) {
+        if (dst == null || !dst.exists()) return dst;
+        final File parent = dst.getParentFile();
+        final String base = getMiddleName(dst);
+        final String ext = getNameExtension(dst);
+        for (int index = 1; index < Integer.MAX_VALUE; index++) {
+            final String suffix = index == 1 ? "(copy)" : "(copy " + index + ")";
+            final File candidate = parent == null
+                    ? new File(base + suffix + ext)
+                    : new File(parent, base + suffix + ext);
+            if (!candidate.exists()) return candidate;
+        }
+        return getCopyFile(dst);
+    }
+
+    /**
+     * Total size in bytes of a file or directory tree (0 when unreadable).
+     */
+    public static long getTotalSize(final File file) {
+        if (file == null) return 0L;
+        try {
+            if (file.isDirectory()) {
+                final File[] children = file.listFiles();
+                long total = 0L;
+                if (children != null) {
+                    for (File child : children) total += getTotalSize(child);
+                }
+                return total;
+            }
+            if (file.isFile()) return Math.max(0L, file.length());
+        } catch (SecurityException ignored) {
+        }
+        return 0L;
     }
 
     private static boolean renameTo(final File src, final File dst) {
@@ -123,23 +175,37 @@ public class FileOperation {
     }
 
     public static boolean move(final File src, final File dst) {
+        return move(src, dst, null);
+    }
+
+    public static boolean move(final File src, final File dst, final ProgressListener listener) {
         if (src == null || dst == null) return false;
         if (dst.equals(src)) return true;
 
         if (src.isDirectory() && isSameOrDescendant(src, dst))
             return false;
 
+        if (isCancelled(listener)) return false;
+
         // add (copy) to back of file/folder name to avoid overwrite
         if (dst.exists())
-            return move(src, getCopyFile(dst));
+            return move(src, getCopyFile(dst), listener);
 
         if (!src.exists())
             return false;
 
-        if (renameTo(src, dst)) return true;
+        final long size = listener == null ? 0L : getTotalSize(src);
+        if (renameTo(src, dst)) {
+            if (listener != null) listener.onProgress(size);
+            return true;
+        }
 
         // if move logic didn't work, try copy & delete
-        if (copy(src, dst)) {
+        if (copy(src, dst, listener)) {
+            if (isCancelled(listener)) {
+                delete(dst);
+                return false;
+            }
             if (delete(src)) return true;
             delete(dst);
         }
@@ -147,15 +213,21 @@ public class FileOperation {
     }
 
     public static boolean copy(final File src, final File dst) {
+        return copy(src, dst, null);
+    }
+
+    public static boolean copy(final File src, final File dst, final ProgressListener listener) {
         if (src == null || dst == null) return false;
         if (!src.exists()) return false;
 
         if (src.isDirectory() && isSameOrDescendant(src, dst))
             return false;
 
+        if (isCancelled(listener)) return false;
+
         // add (copy) to back of file/folder name to avoid overwrite
         if (dst.exists())
-            return copy(src, getCopyFile(dst));
+            return copy(src, getCopyFile(dst), listener);
 
         // open & walk directory to copy data
         if (src.isDirectory()) {
@@ -171,7 +243,8 @@ public class FileOperation {
 
             // copy each item in directory
             for (File file : children) {
-                if (!copy(file, new File(dst.getPath(), file.getName()))) {
+                if (isCancelled(listener)
+                        || !copy(file, new File(dst.getPath(), file.getName()), listener)) {
                     // do not leave a half-copied directory behind
                     delete(dst);
                     return false;
@@ -180,18 +253,34 @@ public class FileOperation {
             return true;
         }
 
-        // copy data inside file
+        // copy data inside file through a temporary file, then rename
         if (src.isFile()) {
+            final File parent = dst.getParentFile();
+            final File temp = parent == null
+                    ? new File(dst.getName() + ".tmp")
+                    : new File(parent, dst.getName() + ".tmp");
+            boolean ok = true;
             try (InputStream in = new FileInputStream(src);
-                 OutputStream out = new FileOutputStream(dst)) {
+                 OutputStream out = new FileOutputStream(temp)) {
                 final byte[] buffer = new byte[16 * 1024];
                 int read;
                 while ((read = in.read(buffer)) != -1) {
+                    if (isCancelled(listener)) {
+                        ok = false;
+                        break;
+                    }
                     out.write(buffer, 0, read);
+                    if (listener != null) listener.onProgress(read);
                 }
             } catch (IOException | SecurityException e) {
-                // clean up a partially written file
-                delete(dst);
+                ok = false;
+            }
+            if (!ok || isCancelled(listener)) {
+                delete(temp);
+                return false;
+            }
+            if (!renameTo(temp, dst)) {
+                delete(temp);
                 return false;
             }
             // best effort to preserve the modification time
@@ -221,7 +310,12 @@ public class FileOperation {
     }
 
     public static boolean delete(final File file) {
+        return delete(file, null);
+    }
+
+    public static boolean delete(final File file, final ProgressListener listener) {
         if (file == null) return false;
+        if (isCancelled(listener)) return false;
         try {
             if (file.isDirectory()) {
                 final File[] children = file.listFiles();
@@ -229,11 +323,15 @@ public class FileOperation {
                     return false;
                 boolean success = true;
                 for (File subFile : children) {
-                    if (!delete(subFile)) success = false;
+                    if (isCancelled(listener)) return false;
+                    if (!delete(subFile, listener)) success = false;
                 }
                 return success && file.delete();
             } else if (file.isFile()) {
-                return file.delete();
+                final long length = file.length();
+                final boolean deleted = file.delete();
+                if (deleted && listener != null) listener.onProgress(length);
+                return deleted;
             }
         } catch (SecurityException ignored) {
             // cannot be deleted

@@ -25,6 +25,10 @@ GNU GPL v3 (see [LICENSE.md](LICENSE.md)).
 - ZIP support: create ZIP archives from selected files/folders and extract
   `.zip` archives into a new folder (with zip-slip protection)
 - Basic file operations: cut, copy, paste, rename and delete
+- Robust copy, move and delete operations: progress bar and Cancel action in a
+  foreground notification, free-space check before copying, overwrite conflict
+  dialog (Replace / Keep both / Skip / Cancel) and atomic file copies through a
+  temporary file
 - Creates folders and shows a warning when a name is invalid or already in use
 - Multi-file selection, select all / invert selection and multi-file share
 - File name filter, hidden-file toggle, and sorting by name, modified time or
@@ -89,6 +93,8 @@ app/src/main/java/com/martinmimigames/simplefileexplorer/
   layout/SettingsDialogContainer.java  Grouped settings panel UI
   ZipController.java           ZIP creation/extraction dialogs and tasks
   ZipOperation.java            ZIP read/write helpers (java.util.zip only)
+  FileTaskService.java         Foreground service with progress + cancel notification
+  layout/PasteConflictDialogContainer.java  Overwrite conflict dialog
   ItemSize.java                Icon/name size presets
   FileOperation.java           File copy/move/delete/rename helpers
   FileProvider.java            Content provider for sharing/opening files
@@ -150,6 +156,13 @@ app/src/main/java/com/martinmimigames/simplefileexplorer/
     `sorter3` so the new default also applies to existing nightly installs).
   - Refactored `MainActivity` into `AppState`, `ThumbnailCoordinator`,
     `SettingsController` and `ZipController`.
+  - Robust file operations: `FileOperation` now reports byte progress, supports
+    cancellation, writes file copies atomically through a temporary file and
+    provides total-size helpers. Copy, move and delete run in a native
+    foreground service (`FileTaskService`) with a progress notification and a
+    Cancel action (plus the runtime `POST_NOTIFICATIONS` request on Android
+    13+). Pasting over existing items asks Replace / Keep both / Skip / Cancel,
+    and copy operations check free space before starting.
 
 ## Credits
 
