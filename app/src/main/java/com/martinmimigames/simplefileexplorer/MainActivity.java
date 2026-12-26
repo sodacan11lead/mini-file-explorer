@@ -193,7 +193,7 @@ public class MainActivity extends Activity {
     private String getSortByLabel() {
         final String name = switch (currentState.sorterName) {
             case AppState.Sorters.DESCENDING_MODIFIED_TIME_SORTER_TAG -> "Modified";
-            case AppState.Sorters.DESCENDING_FILE_SIZE_SORTER_TAG -> "Size";
+            case AppState.Sorters.DESCENDING_FILE_SIZE_TAG -> "Size";
             default -> "Name";
         };
         return "Sort by: " + name;
@@ -786,7 +786,7 @@ public class MainActivity extends Activity {
                 case AppState.Sorters.DESCENDING_CHARACTER_SORTER_TAG ->
                         AppState.Sorters.DESCENDING_MODIFIED_TIME_SORTER_TAG;
                 case AppState.Sorters.DESCENDING_MODIFIED_TIME_SORTER_TAG ->
-                        AppState.Sorters.DESCENDING_FILE_SIZE_SORTER_TAG;
+                        AppState.Sorters.DESCENDING_FILE_SIZE_TAG;
                 default -> AppState.Sorters.DESCENDING_CHARACTER_SORTER_TAG;
             };
             preferences.getSharedPreferences().edit()
