@@ -20,8 +20,8 @@ android {
         minSdk 1
         //noinspection ExpiredTargetSdkVersion
         targetSdk 29
-        versionCode 22
-        versionName "4.20.0"
+        versionCode 23
+        versionName "4.21.0"
     }
 
     dependenciesInfo {

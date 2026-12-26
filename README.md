@@ -12,15 +12,24 @@ GNU GPL v3 (see [LICENSE.md](LICENSE.md)).
 
 - Lightweight APK (under 100 KB) with no third-party runtime libraries
 - Basic file operations: cut, copy, paste, rename and delete
+- Native ZIP support using `java.util.zip`: browse the contents of a `.zip`
+  without extracting, create ZIP archives from the selected items and extract
+  archives safely (zip-slip protection), with a progress notification and a
+  Cancel action
 - Creates folders and shows a warning when a name is invalid or already in use
 - Multi-file selection, select all / invert selection and multi-file share
-- File name filter, hidden-file toggle, and sorting by name, modified time or size
-- Drive menu to switch between internal and removable storage
+- File name filter, hidden-file toggle, and sorting by name, modified time or
+  size with separate direction control
+- Grouped **Settings** dialog (Appearance and Browsing) replacing the old
+  scattered menu toggles
+- Down-arrow button next to the folder title/path opens the storage switcher
+  for internal and removable storage
 - File/folder path copying to the clipboard
 - File details with size, last-modified date, MIME type and MD5 checksum
 - Opens files with the default app and can act as a `GET_CONTENT` / `OPEN_DOCUMENT` picker
 - System / light / dark / AMOLED (pure black) theme toggle
-- Minimal permissions (storage only, with `MANAGE_EXTERNAL_STORAGE` on Android 11+)
+- Minimal permissions (storage, plus foreground-service and notification
+  permissions used only for ZIP progress)
 - Supports Android 1.0+ (best experience on Android 6.0+)
 
 ## Download and build
@@ -80,6 +89,19 @@ Android debug key and the release APK is left unsigned.
 - Replaced the Docker-only build with a standard GitHub Actions build and a
   conditional signing configuration.
 - Removed the unused `REQUEST_INSTALL_PACKAGES` permission.
+- Main-branch additions (version 4.21.0):
+  - Native ZIP creation, extraction and read-only contents browser
+    (`ZipOperation`, `ZipController`, `ZipContentsDialogContainer`). Creation
+    and extraction run in `ZipTaskService` with a progress notification and a
+    Cancel action on Android 3.0+ (older devices run them directly). Zip-slip
+    entries are rejected and partial output is cleaned up on failure or cancel.
+  - `MainActivity` refactored: shared state extracted to `AppState`, ZIP
+    handling to `ZipController`, and grouped preferences to
+    `SettingsController` / `SettingsDialogContainer`.
+  - Settings dialog widened to 92% of the screen (max 560dp) with a thin
+    light-gray border around each option.
+  - Storage switcher moved from the menu to a down-arrow button beside the
+    folder title and path; the menu now contains Settings and New folder.
 
 ## License
 

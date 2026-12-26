@@ -2,14 +2,17 @@
 <manifest xmlns:a="http://schemas.android.com/apk/res/android"
   xmlns:tools="http://schemas.android.com/tools"
   package="com.martinmimigames.simplefileexplorer"
-  a:versionCode="22"
-  a:versionName="4.20.0">
+  a:versionCode="23"
+  a:versionName="4.21.0">
 
   <uses-permission a:name="android.permission.WRITE_EXTERNAL_STORAGE" />
   <uses-permission a:name="android.permission.READ_EXTERNAL_STORAGE" />
   <uses-permission
     a:name="android.permission.MANAGE_EXTERNAL_STORAGE"
     tools:ignore="ScopedStorage" />
+  <uses-permission a:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission a:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+  <uses-permission a:name="android.permission.POST_NOTIFICATIONS" />
 
   <application
     a:icon="@drawable/folder"
@@ -18,6 +21,11 @@
     a:resizeableActivity="true"
     a:theme="@style/app_theme.default"
     tools:targetApi="n">
+
+    <service
+      a:name=".ZipTaskService"
+      a:exported="false"
+      a:foregroundServiceType="dataSync" />
 
     <provider
       a:name=".FileProvider"

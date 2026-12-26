@@ -13,6 +13,10 @@ public class OpenListDialogContainer {
 
     public final Button open;
 
+    public final Button browse;
+
+    public final Button extract;
+
     public final Button details;
 
     public final Button share;
@@ -36,6 +40,20 @@ public class OpenListDialogContainer {
         open.setText("Open");
         open.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         base.addView(open);
+
+        browse = new Button(new ContextThemeWrapper(activity, R.style.buttonStyle));
+        browse.setLayoutParams(wrapContent);
+        browse.setText("Browse contents");
+        browse.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        browse.setVisibility(android.view.View.GONE);
+        base.addView(browse);
+
+        extract = new Button(new ContextThemeWrapper(activity, R.style.buttonStyle));
+        extract.setLayoutParams(wrapContent);
+        extract.setText("Extract");
+        extract.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        extract.setVisibility(android.view.View.GONE);
+        base.addView(extract);
 
         details = new Button(new ContextThemeWrapper(activity, R.style.buttonStyle));
         details.setLayoutParams(wrapContent);

@@ -40,6 +40,19 @@
       a:textSize="30sp"
       tools:ignore="HardcodedText"/>
 
+    <ImageButton
+      a:id="@+id/storage_button"
+      a:layout_width="wrap_content"
+      a:layout_height="wrap_content"
+      a:layout_alignParentTop="true"
+      a:layout_toLeftOf="@id/menu_button"
+      a:background="@android:color/transparent"
+      a:padding="10dp"
+      a:contentDescription="Choose storage"
+      a:scaleType="fitCenter"
+      a:src="@drawable/ic_arrow_down"
+      tools:ignore="HardcodedText" />
+
     <TextView
       a:id="@+id/title"
       a:layout_width="match_parent"
@@ -47,7 +60,7 @@
       a:layout_alignParentTop="true"
       a:paddingLeft="5dp"
       a:paddingRight="5dp"
-      a:layout_toLeftOf="@id/menu_button"
+      a:layout_toLeftOf="@id/storage_button"
       a:layout_toRightOf="@id/back_button"
       a:background="@android:color/transparent"
       a:ellipsize="start"
@@ -62,7 +75,7 @@
       a:singleLine="true"
       a:padding="0dp"
       a:layout_below="@id/title"
-      a:layout_toLeftOf="@id/menu_button"
+      a:layout_toLeftOf="@id/storage_button"
       a:layout_toRightOf="@id/back_button"
       a:layout_alignBottom="@id/back_button"
       a:hint="filter text"
@@ -102,22 +115,10 @@
     tools:ignore="RtlHardcoded">
 
     <Button
-        a:id="@+id/menu_toggle_theme"
-        a:layout_width="match_parent"
-        a:layout_height="wrap_content"
-        tools:ignore="HardcodedText"/>
-
-    <Button
-      a:id="@+id/menu_toggle_hidden"
+      a:id="@+id/menu_settings"
       a:layout_width="match_parent"
       a:layout_height="wrap_content"
-      a:text="Toggle hidden"
-      tools:ignore="HardcodedText"/>
-
-    <Button
-      a:id="@+id/menu_sorter"
-      a:layout_width="match_parent"
-      a:layout_height="wrap_content"
+      a:text="Settings"
       tools:ignore="HardcodedText"/>
 
     <Button
@@ -125,13 +126,6 @@
       a:layout_width="match_parent"
       a:layout_height="wrap_content"
       a:text="New folder"
-      tools:ignore="HardcodedText"/>
-
-    <Button
-      a:id="@+id/menu_quick_switch"
-      a:layout_width="match_parent"
-      a:layout_height="wrap_content"
-      a:text="Switch drive menu"
       tools:ignore="HardcodedText"/>
 
   </LinearLayout>
@@ -190,6 +184,13 @@
       a:text="Copy Path"
       tools:ignore="HardcodedText"/>
 
+    <Button
+      a:id="@+id/single_select_zip"
+      a:layout_width="wrap_content"
+      a:layout_height="wrap_content"
+      a:text="Zip"
+      tools:ignore="HardcodedText"/>
+
   </LinearLayout>
 
   <LinearLayout
@@ -213,6 +214,13 @@
       a:layout_width="wrap_content"
       a:layout_height="wrap_content"
       a:text="Copy"
+      tools:ignore="HardcodedText"/>
+
+    <Button
+      a:id="@+id/select_zip"
+      a:layout_width="wrap_content"
+      a:layout_height="wrap_content"
+      a:text="Zip"
       tools:ignore="HardcodedText"/>
 
     <Button

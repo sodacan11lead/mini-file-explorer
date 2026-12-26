@@ -1,10 +1,15 @@
 package com.martinmimigames.simplefileexplorer;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.annotation.TargetApi;
 import android.app.Activity;
 import android.app.Dialog;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.Color;
@@ -36,10 +41,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static android.Manifest.permission.READ_EXTERNAL_STORAGE;
 import static android.Manifest.permission.WRITE_EXTERNAL_STORAGE;
 
-public class MainActivity extends Activity {
+public class MainActivity extends Activity implements SettingsController.Host, ZipController.Host {
     private static final int ONGOING_OPERATION_ID = Integer.MAX_VALUE;
     private static final int LOADING_VIEW_ID = Integer.MAX_VALUE - 1;
     private static final int HIGHLIGHT_COLOR = 0xFF00A4C9;
+    private static final int NOTIFICATION_REQUEST_CODE = 4202;
     private final ShortTabOnButton shortTabOnButton;
     private final LongPressOnButton longPressOnButton;
     private final ArrayList<File> currentSelectedFiles;
@@ -48,7 +54,6 @@ public class MainActivity extends Activity {
     private final AppState currentState;
 
     private volatile boolean destroyed;
-    private boolean allowHiddenFileDisplay;
     private final AtomicInteger operationCount = new AtomicInteger(0);
     private int detailsRequestId;
     private LinearLayout mainListView;
@@ -56,6 +61,7 @@ public class MainActivity extends Activity {
     private boolean isCutElseCopy;
     private PermissionManager permissionManager;
     private Dialog openListDialog;
+    private OpenListDialogContainer openListDialogContainer;
     private Dialog deleteConfirmationDialog;
     private DeleteConfirmationDialogContainer deleteConfirmationDialogContainer;
     private Dialog createDirectoryDialog;
@@ -63,6 +69,13 @@ public class MainActivity extends Activity {
     private Dialog detailsDialog;
     private final Preferences preferences;
     private ConcurrentManager concurrentManager;
+    private ZipController zipController;
+    private SettingsController settingsController;
+    private BroadcastReceiver zipTaskReceiver;
+    private boolean zipTaskRunning;
+    private String pendingZipMode;
+    private String[] pendingZipSources;
+    private String pendingZipTarget;
 
     public MainActivity() {
         concurrentManager = new ConcurrentManager();
@@ -107,7 +120,7 @@ public class MainActivity extends Activity {
         preferences.onCreate(this);
 
         var save = preferences.getSharedPreferences();
-        allowHiddenFileDisplay = save.getBoolean(Preferences.TOGGLE_HIDDEN_KEY, false);
+        currentState.showHidden = save.getBoolean(Preferences.TOGGLE_HIDDEN_KEY, false);
         currentState.sorterName = save.getString(Preferences.SORTER_KEY, AppState.Sorters.DESCENDING_CHARACTER_SORTER_TAG);
         currentState.sorterAscending = save.getBoolean(Preferences.SORTER_FLIP, true);
         currentState.theme = save.getInt(Preferences.THEME_KEY, (Build.VERSION.SDK_INT >= Build.VERSION_CODES.FROYO) ? AppState.Theme.SYSTEM_THEME : AppState.Theme.DARK_THEME);
@@ -130,10 +143,17 @@ public class MainActivity extends Activity {
         mainListView = findViewById(R.id.list);
 
         width = Resources.getSystem().getDisplayMetrics().widthPixels;
+        zipController = new ZipController(this);
+        settingsController = new SettingsController(this);
+        registerZipReceiver();
+        if (ZipTaskService.isRunning()) {
+            zipTaskRunning = true;
+            beginOperation();
+        }
         setupUI();
 
         // default app state is idle state
-        currentState.changeTo(AppState.Mode.IDLE);
+        changeMode(AppState.Mode.IDLE);
     }
 
     private int resolveTheme() {
@@ -194,10 +214,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onStop() {
         super.onStop();
-        currentState.changeTo(AppState.Mode.IDLE);
+        changeMode(AppState.Mode.IDLE);
 
         var saveEditor = preferences.getSharedPreferences().edit();
-        saveEditor.putBoolean(Preferences.TOGGLE_HIDDEN_KEY, allowHiddenFileDisplay);
+        saveEditor.putBoolean(Preferences.TOGGLE_HIDDEN_KEY, currentState.showHidden);
         saveEditor.putString(Preferences.FILE_PATH_KEY, currentState.filePath);
 
         saveEditor.putString(Preferences.SORTER_KEY, currentState.sorterName);
@@ -221,7 +241,31 @@ public class MainActivity extends Activity {
         dismissQuietly(deleteConfirmationDialog);
         dismissQuietly(createDirectoryDialog);
         dismissQuietly(renameDialog);
+        if (zipController != null) zipController.dismiss();
+        if (settingsController != null) settingsController.dismiss();
+        if (zipTaskReceiver != null) {
+            try {
+                unregisterReceiver(zipTaskReceiver);
+            } catch (RuntimeException ignored) {
+            }
+            zipTaskReceiver = null;
+        }
         if (permissionManager != null) permissionManager.dismiss();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != NOTIFICATION_REQUEST_CODE) return;
+        final String mode = pendingZipMode;
+        final String[] sources = pendingZipSources;
+        final String target = pendingZipTarget;
+        pendingZipMode = null;
+        pendingZipSources = null;
+        pendingZipTarget = null;
+        if (mode != null && sources != null) {
+            startZipService(mode, sources, target);
+        }
     }
 
     private static void dismissQuietly(Dialog dialog) {
@@ -405,7 +449,7 @@ public class MainActivity extends Activity {
         // A fresh listing rebuilds every ItemView, so a selection made on the
         // old views can no longer be shown reliably.
         if (currentState.mode == AppState.Mode.SELECT) {
-            currentState.changeTo(AppState.Mode.IDLE);
+            changeMode(AppState.Mode.IDLE);
         }
 
         final TextView filterView = findViewById(R.id.filter);
@@ -429,7 +473,7 @@ public class MainActivity extends Activity {
         final String filterText = filterView == null ? "" : filterView.getText().toString();
         final String sorterName = currentState.sorterName;
         final boolean sorterAscending = currentState.sorterAscending;
-        final boolean showHidden = allowHiddenFileDisplay;
+        final boolean showHidden = currentState.showHidden;
 
         // wrapped to allow awaiting termination
         concurrentManager.listFiles = new FutureTask<>(
@@ -492,10 +536,10 @@ public class MainActivity extends Activity {
         }
         switch (currentSelectedFiles.size()) {
             case 1 -> {
-                currentState.changeTo(AppState.Mode.SELECT);
+                changeMode(AppState.Mode.SELECT);
                 setViewVisibility(R.id.single_select_operation, View.VISIBLE);
             }
-            case 0 -> currentState.changeTo(AppState.Mode.IDLE);
+            case 0 -> changeMode(AppState.Mode.IDLE);
             default -> setViewVisibility(R.id.single_select_operation, View.GONE);
         }
     }
@@ -518,7 +562,7 @@ public class MainActivity extends Activity {
         if (currentState.mode == AppState.Mode.SELECT
                 || currentState.mode == AppState.Mode.PASTE
                 || currentState.mode == AppState.Mode.OPEN_FILE) {
-            currentState.changeTo(AppState.Mode.IDLE);
+            changeMode(AppState.Mode.IDLE);
             return true;
         }
 
@@ -543,7 +587,7 @@ public class MainActivity extends Activity {
         return true;
     }
 
-    private static boolean isValidFileName(final String name) {
+    static boolean isValidFileName(final String name) {
         if (name == null || name.isEmpty() || name.equals(".") || name.equals(".."))
             return false;
         for (int i = 0; i < name.length(); i++) {
@@ -555,6 +599,11 @@ public class MainActivity extends Activity {
     }
 
     private void setupTopBar() {
+        final android.widget.ImageButton storageButton = findViewById(R.id.storage_button);
+        if (storageButton != null) {
+            storageButton.setColorFilter(Ui.foreground(this));
+            storageButton.setOnClickListener(v -> toggleStorageMenu());
+        }
         findViewById(R.id.back_button).setOnClickListener(v -> handleBack());
 
         findViewById(R.id.menu_button).setOnClickListener(v -> {
@@ -590,61 +639,15 @@ public class MainActivity extends Activity {
         });
     }
 
-    @SuppressLint("SetTextI18n")
     private void setupMenu() {
         setViewVisibility(R.id.menu_list, View.GONE);
 
-        ((TextView) findViewById(R.id.menu_toggle_theme)).setText("Theme: " + switch (currentState.theme) {
-            case AppState.Theme.LIGHT_THEME -> "Light";
-            case AppState.Theme.SYSTEM_THEME -> "System";
-            case AppState.Theme.AMOLED_THEME -> "AMOLED";
-            default -> "Dark";
+        final TextView settingsButton = findViewById(R.id.menu_settings);
+        settingsButton.setText("Settings");
+        settingsButton.setOnClickListener(v -> {
+            setViewVisibility(R.id.menu_list, View.GONE);
+            settingsController.show();
         });
-        findViewById(R.id.menu_toggle_theme)
-                .setOnClickListener(v -> {
-                    currentState.theme = switch (currentState.theme) {
-                        case AppState.Theme.LIGHT_THEME -> AppState.Theme.DARK_THEME;
-                        case AppState.Theme.DARK_THEME -> AppState.Theme.AMOLED_THEME;
-                        case AppState.Theme.AMOLED_THEME ->
-                                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.FROYO) ? AppState.Theme.SYSTEM_THEME : AppState.Theme.LIGHT_THEME;
-                        default -> AppState.Theme.LIGHT_THEME;
-                    };
-                    preferences.getSharedPreferences().edit()
-                            .putInt(Preferences.THEME_KEY, currentState.theme).commit();
-
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.HONEYCOMB) {
-                        setTheme(getCurrentTheme());
-                        recreate();
-                    } else {
-                        ToastHelper.showShort(this, "relaunch app to apply");
-                    }
-                });
-
-        findViewById(R.id.menu_toggle_hidden)
-                .setOnClickListener(v -> {
-                    allowHiddenFileDisplay = !allowHiddenFileDisplay;
-                    listItem(currentState.filePath);
-                    setViewVisibility(R.id.menu_list, View.GONE);
-                });
-
-        View.OnClickListener onSorterClickedListener = v -> {
-            currentState.sorterAscending = !currentState.sorterAscending;
-            if (!currentState.sorterAscending) {
-                currentState.sorterName = switch (currentState.sorterName) {
-                    case AppState.Sorters.DESCENDING_CHARACTER_SORTER_TAG ->
-                            AppState.Sorters.DESCENDING_MODIFIED_TIME_SORTER_TAG;
-                    case AppState.Sorters.DESCENDING_MODIFIED_TIME_SORTER_TAG ->
-                            AppState.Sorters.DESCENDING_FILE_SIZE_TAG;
-                    // case AppState.Sorters.DESCENDING_FILE_SIZE_TAG -> AppState.Sorters.DESCENDING_NAME_SORTER_TAG;
-                    default -> AppState.Sorters.DESCENDING_CHARACTER_SORTER_TAG;
-                };
-            }
-            ((TextView) findViewById(R.id.menu_sorter)).setText("By " + currentState.sorterName + " " + (currentState.sorterAscending ? "ASC" : "DESC"));
-            listItem(currentState.filePath);
-        };
-
-        findViewById(R.id.menu_sorter).setOnClickListener(onSorterClickedListener);
-        ((TextView) findViewById(R.id.menu_sorter)).setText("By " + currentState.sorterName + " " + (currentState.sorterAscending ? "ASC" : "DESC"));
 
         findViewById(R.id.menu_create_new_directory)
                 .setOnClickListener(v -> {
@@ -655,53 +658,51 @@ public class MainActivity extends Activity {
 
         // ensure drive list is not visible by default
         // visibility state is required
+        findViewById(R.id.drive_list).setVisibility(View.GONE);
+    }
+
+    private void toggleStorageMenu() {
         final LinearLayout storageList = findViewById(R.id.drive_list);
-        storageList.setVisibility(View.GONE);
+        if (storageList.getVisibility() == View.VISIBLE) {
+            storageList.setVisibility(View.GONE);
+            return;
+        }
+        setViewVisibility(R.id.menu_list, View.GONE);
 
-        findViewById(R.id.menu_quick_switch)
-                .setOnClickListener(v -> {
-                    setViewVisibility(R.id.menu_list, View.GONE);
+        // update storage list
+        storageList.removeAllViews();
+        var storages = FileOperation.getAllStorages(this);
+        for (var storage : storages) {
+            // skip unreadable folders
+            if (!storage.canRead()) continue;
 
-                    if (storageList.getVisibility() == View.VISIBLE) {
-                        storageList.setVisibility(View.GONE);
-                        return;
-                    }
+            var entry = new Button(this);
+            entry.setLayoutParams(
+                    new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                    )
+            );
+            entry.setText(storage.getPath());
+            entry.setOnClickListener(v2 -> {
+                storageList.setVisibility(View.GONE);
+                listItem(storage);
+            });
+            storageList.addView(entry);
+        }
 
-                    // update storage list
-                    storageList.removeAllViews();
-                    var storages = FileOperation.getAllStorages(this);
-                    for (var storage : storages) {
-                        // skip unreadable folders
-                        if (!storage.canRead()) continue;
-
-                        var entry = new Button(this);
-                        entry.setLayoutParams(
-                                new LinearLayout.LayoutParams(
-                                        LinearLayout.LayoutParams.MATCH_PARENT,
-                                        LinearLayout.LayoutParams.WRAP_CONTENT
-                                )
-                        );
-                        entry.setText(storage.getPath());
-                        entry.setOnClickListener(v2 -> {
-                            listItem(storage);
-                            setViewVisibility(R.id.drive_list, View.GONE);
-                        });
-                        storageList.addView(entry);
-                    }
-
-                    if (storageList.getChildCount() == 0) {
-                        ToastHelper.showShort(this, "No readable storage found");
-                        storageList.setVisibility(View.GONE);
-                    } else {
-                        storageList.setVisibility(View.VISIBLE);
-                    }
-                });
+        if (storageList.getChildCount() == 0) {
+            ToastHelper.showShort(this, "No readable storage found");
+            storageList.setVisibility(View.GONE);
+        } else {
+            storageList.setVisibility(View.VISIBLE);
+        }
     }
 
     private void setupSingleSelectMenu() {
         findViewById(R.id.single_select_copy_path).setOnClickListener(v -> {
             copyFilePath();
-            currentState.changeTo(AppState.Mode.IDLE);
+            changeMode(AppState.Mode.IDLE);
         });
 
         findViewById(R.id.single_select_rename).setOnClickListener(v -> {
@@ -709,17 +710,20 @@ public class MainActivity extends Activity {
             ((EditText) renameDialog.findViewById(R.id.new_name)).setText(currentSelectedFiles.get(0).getName());
             renameDialog.show();
         });
+
+        findViewById(R.id.single_select_zip).setOnClickListener(v -> zipController.openDialog());
     }
 
     private void setupSelectMenu() {
         findViewById(R.id.select_cut).setOnClickListener(v -> {
             isCutElseCopy = true;
-            currentState.changeTo(AppState.Mode.PASTE);
+            changeMode(AppState.Mode.PASTE);
         });
         findViewById(R.id.select_copy).setOnClickListener(v -> {
             isCutElseCopy = false;
-            currentState.changeTo(AppState.Mode.PASTE);
+            changeMode(AppState.Mode.PASTE);
         });
+        findViewById(R.id.select_zip).setOnClickListener(v -> zipController.openDialog());
 
         findViewById(R.id.select_delete).setOnClickListener(v -> {
             if (currentSelectedFiles.isEmpty()) return;
@@ -733,7 +737,7 @@ public class MainActivity extends Activity {
             deleteConfirmationDialogContainer.deleteList.setText(list.toString());
             deleteConfirmationDialog.show();
         });
-        findViewById(R.id.select_cancel).setOnClickListener(v -> currentState.changeTo(AppState.Mode.IDLE));
+        findViewById(R.id.select_cancel).setOnClickListener(v -> changeMode(AppState.Mode.IDLE));
 
         findViewById(R.id.select_all)
                 .setOnClickListener(v -> forEachItem(item -> {
@@ -754,7 +758,7 @@ public class MainActivity extends Activity {
                         final File[] files = getSelectedFiles();
                         if (files.length == 0) return;
                         fopen.share(files);
-                        currentState.changeTo(AppState.Mode.IDLE);
+                        changeMode(AppState.Mode.IDLE);
                     });
         } else {
             setViewVisibility(R.id.share_selected, View.GONE);
@@ -778,7 +782,7 @@ public class MainActivity extends Activity {
             final File[] selectedFiles = getSelectedFiles();
             final String destinationPath = currentState.filePath;
             final boolean cut = isCutElseCopy;
-            currentState.changeTo(AppState.Mode.IDLE);
+            changeMode(AppState.Mode.IDLE);
             if (selectedFiles.length == 0 || destinationPath == null) return;
 
             beginOperation();
@@ -799,7 +803,7 @@ public class MainActivity extends Activity {
                 }
             });
         });
-        findViewById(R.id.paste_cancel).setOnClickListener(v -> currentState.changeTo(AppState.Mode.IDLE));
+        findViewById(R.id.paste_cancel).setOnClickListener(v -> changeMode(AppState.Mode.IDLE));
     }
 
     private void setViewVisibility(int id, int visibility) {
@@ -816,23 +820,45 @@ public class MainActivity extends Activity {
         if (currentSelectedFiles.isEmpty()) return;
         ClipBoard.copyText(this, currentSelectedFiles.get(0).getAbsolutePath());
         ToastHelper.showShort(this, "copied");
-        currentState.changeTo(AppState.Mode.IDLE);
+        changeMode(AppState.Mode.IDLE);
     }
 
     private void setupOpenListDialogue() {
         openListDialog = new Dialog(this, getCurrentDialogTheme());
-        var openListDialogContainer = new OpenListDialogContainer(this);
+        openListDialogContainer = new OpenListDialogContainer(this);
         openListDialog.setContentView(openListDialogContainer.base);
         openListDialogContainer.open.setOnClickListener(v -> {
             if (currentSelectedFiles.isEmpty()) {
                 openListDialog.dismiss();
-                currentState.changeTo(AppState.Mode.IDLE);
+                changeMode(AppState.Mode.IDLE);
                 return;
             }
             final File file = currentSelectedFiles.get(0);
             openListDialog.dismiss();
             fopen.open(file);
-            currentState.changeTo(AppState.Mode.IDLE);
+            changeMode(AppState.Mode.IDLE);
+        });
+        openListDialogContainer.browse.setOnClickListener(v -> {
+            if (currentSelectedFiles.isEmpty()) {
+                openListDialog.dismiss();
+                changeMode(AppState.Mode.IDLE);
+                return;
+            }
+            final File file = currentSelectedFiles.get(0);
+            openListDialog.dismiss();
+            changeMode(AppState.Mode.IDLE);
+            zipController.showContents(file);
+        });
+        openListDialogContainer.extract.setOnClickListener(v -> {
+            if (currentSelectedFiles.isEmpty()) {
+                openListDialog.dismiss();
+                changeMode(AppState.Mode.IDLE);
+                return;
+            }
+            final File file = currentSelectedFiles.get(0);
+            openListDialog.dismiss();
+            changeMode(AppState.Mode.IDLE);
+            zipController.extract(file);
         });
 
         detailsDialog = new Dialog(this, getCurrentDialogTheme());
@@ -843,12 +869,12 @@ public class MainActivity extends Activity {
         openListDialogContainer.details.setOnClickListener(v -> {
             if (currentSelectedFiles.isEmpty()) {
                 openListDialog.dismiss();
-                currentState.changeTo(AppState.Mode.IDLE);
+                changeMode(AppState.Mode.IDLE);
                 return;
             }
             final File file = currentSelectedFiles.get(0);
             openListDialog.dismiss();
-            currentState.changeTo(AppState.Mode.IDLE);
+            changeMode(AppState.Mode.IDLE);
 
             cancelMd5Calculation();
             final int requestId = detailsRequestId;
@@ -888,14 +914,14 @@ public class MainActivity extends Activity {
             final File[] files = getSelectedFiles();
             openListDialog.dismiss();
             if (files.length > 0) fopen.share(files);
-            currentState.changeTo(AppState.Mode.IDLE);
+            changeMode(AppState.Mode.IDLE);
         });
 
         openListDialogContainer.cancel.setOnClickListener(v -> {
             openListDialog.dismiss();
-            currentState.changeTo(AppState.Mode.IDLE);
+            changeMode(AppState.Mode.IDLE);
         });
-        openListDialog.setOnCancelListener(d -> currentState.changeTo(AppState.Mode.IDLE));
+        openListDialog.setOnCancelListener(d -> changeMode(AppState.Mode.IDLE));
     }
 
     File[] getSelectedFiles() {
@@ -918,7 +944,7 @@ public class MainActivity extends Activity {
                             File parent = src.getParentFile();
                             if (name.equals(src.getName())) {
                                 renameDialog.dismiss();
-                                currentState.changeTo(AppState.Mode.IDLE);
+                                changeMode(AppState.Mode.IDLE);
                                 return;
                             }
                             if (!isValidFileName(name) || parent == null) {
@@ -935,7 +961,7 @@ public class MainActivity extends Activity {
                                 return;
                             }
                             renameDialog.dismiss();
-                            currentState.changeTo(AppState.Mode.IDLE);
+                            changeMode(AppState.Mode.IDLE);
                             listItem(currentState.filePath);
                         }
                 );
@@ -943,7 +969,7 @@ public class MainActivity extends Activity {
                 .setOnClickListener(
                         v -> {
                             renameDialog.dismiss();
-                            currentState.changeTo(AppState.Mode.IDLE);
+                            changeMode(AppState.Mode.IDLE);
                         }
                 );
     }
@@ -957,7 +983,7 @@ public class MainActivity extends Activity {
         deleteConfirmationDialogContainer.delete.setOnClickListener(v -> {
             final File[] selectedFiles = getSelectedFiles();
             deleteConfirmationDialog.dismiss();
-            currentState.changeTo(AppState.Mode.IDLE);
+            changeMode(AppState.Mode.IDLE);
             if (selectedFiles.length == 0) return;
 
             beginOperation();
@@ -978,7 +1004,7 @@ public class MainActivity extends Activity {
         });
         deleteConfirmationDialogContainer.cancel.setOnClickListener(v -> {
             deleteConfirmationDialog.dismiss();
-            currentState.changeTo(AppState.Mode.IDLE);
+            changeMode(AppState.Mode.IDLE);
         });
     }
 
@@ -1036,93 +1062,209 @@ public class MainActivity extends Activity {
         void forEachItem(ItemView item);
     }
 
-    private class AppState {
+    private void changeMode(byte state) {
+        currentState.mode = state;
+        MainThread.run(() -> {
+            switch (state) {
+                case AppState.Mode.SELECT -> enterSelect();
+                case AppState.Mode.PASTE -> enterPaste();
+                case AppState.Mode.OPEN_FILE -> enterOpenFile();
+                default -> enterIdle();
+            }
+        });
+    }
 
-        private String sorterName;
-        private boolean sorterAscending;
+    private void enterIdle() {
+        setViewVisibility(R.id.paste_operation, View.GONE);
+        setViewVisibility(R.id.select_operation, View.GONE);
+        setViewVisibility(R.id.quick_selection, View.GONE);
+        setViewVisibility(R.id.single_select_operation, View.GONE);
+        forEachItem(item -> item.setBackgroundColor(Color.TRANSPARENT));
+        currentSelectedFiles.clear();
+    }
 
-        private String filePath;
-        private File parent;
-        private int theme;
-        byte mode;
+    private void enterSelect() {
+        setViewVisibility(R.id.paste_operation, View.GONE);
+        setViewVisibility(R.id.select_operation, View.VISIBLE);
+        setViewVisibility(R.id.quick_selection, View.VISIBLE);
+        setViewVisibility(R.id.menu_list, View.GONE);
+    }
 
-        @TargetApi(Build.VERSION_CODES.FROYO)
-        static final class Theme {
+    private void enterPaste() {
+        setViewVisibility(R.id.select_operation, View.GONE);
+        setViewVisibility(R.id.quick_selection, View.GONE);
+        setViewVisibility(R.id.paste_operation, View.VISIBLE);
+        setViewVisibility(R.id.single_select_operation, View.GONE);
+    }
 
-            @SuppressLint("InlinedApi")
-            static final int LIGHT_THEME = Configuration.UI_MODE_NIGHT_NO;
-            @SuppressLint("InlinedApi")
-            static final int DARK_THEME = Configuration.UI_MODE_NIGHT_YES;
-            static final int AMOLED_THEME = 0x40;
-            @TargetApi(Build.VERSION_CODES.FROYO)
-            static final int SYSTEM_THEME = -1;
+    private void enterOpenFile() {
+        // empty
+    }
 
+    // SettingsController.Host / ZipController.Host
+
+    @Override
+    public Activity activity() {
+        return this;
+    }
+
+    @Override
+    public AppState state() {
+        return currentState;
+    }
+
+    @Override
+    public Preferences preferences() {
+        return preferences;
+    }
+
+    @Override
+    public int dialogTheme() {
+        return getCurrentDialogTheme();
+    }
+
+    @Override
+    public void applyThemeAndRecreate() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.HONEYCOMB) {
+            setTheme(getCurrentTheme());
+            recreate();
+        } else {
+            ToastHelper.showShort(this, "relaunch app to apply");
         }
+    }
 
-        static final class Sorters {
-            private static final Comparator<Long> LONG_COMPARATOR = (i1, i2) ->
-                    i1 < i2 ? -1 : (i1 > i2 ? 1 : 0);
+    @Override
+    public void refreshFolder() {
+        listItem(currentState.filePath);
+    }
 
-            static final Comparator<File> DESCENDING_CHARACTER = (f1, f2) -> f2.getName().compareToIgnoreCase(f1.getName());
-            static final String DESCENDING_CHARACTER_SORTER_TAG = "character";
+    @Override
+    public void showToast(String message) {
+        ToastHelper.showShort(this, message);
+    }
 
-            static final Comparator<File> DESCENDING_MODIFIED_TIME = (f1, f2) -> LONG_COMPARATOR.compare(f2.lastModified(), f1.lastModified());
-            static final String DESCENDING_MODIFIED_TIME_SORTER_TAG = "modified";
+    @Override
+    public File[] selectedFiles() {
+        return getSelectedFiles();
+    }
 
-            static final Comparator<File> DESCENDING_FILE_SIZE = (f1, f2) -> LONG_COMPARATOR.compare(f2.length(), f1.length());
-            static final String DESCENDING_FILE_SIZE_TAG = "size";
+    @Override
+    public ExecutorService executor() {
+        return executor;
+    }
+
+    @Override
+    public void leaveSelectionMode() {
+        changeMode(AppState.Mode.IDLE);
+    }
+
+    @Override
+    public void startZipTask(final String mode, final String[] sources, final String targetPath) {
+        if (zipTaskRunning) {
+            ToastHelper.showShort(this, "Another operation is in progress");
+            return;
         }
-
-        static final class Mode {
-
-            static final byte IDLE = 0;
-            static final byte SELECT = 1;
-            static final byte PASTE = 2;
-            static final byte OPEN_FILE = 3;
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.JELLY_BEAN) {
+            runZipTaskLegacy(mode, sources, targetPath);
+            return;
         }
-
-        void enterIdle() {
-            setViewVisibility(R.id.paste_operation, View.GONE);
-            setViewVisibility(R.id.select_operation, View.GONE);
-            setViewVisibility(R.id.quick_selection, View.GONE);
-            setViewVisibility(R.id.single_select_operation, View.GONE);
-            forEachItem(item -> item.setBackgroundColor(Color.TRANSPARENT));
-            currentSelectedFiles.clear();
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            pendingZipMode = mode;
+            pendingZipSources = sources;
+            pendingZipTarget = targetPath;
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                    NOTIFICATION_REQUEST_CODE);
+            return;
         }
+        startZipService(mode, sources, targetPath);
+    }
 
-        void enterSelect() {
-            setViewVisibility(R.id.paste_operation, View.GONE);
-            setViewVisibility(R.id.select_operation, View.VISIBLE);
-            setViewVisibility(R.id.quick_selection, View.VISIBLE);
-            setViewVisibility(R.id.menu_list, View.GONE);
-        }
-
-        void enterPaste() {
-            setViewVisibility(R.id.select_operation, View.GONE);
-            setViewVisibility(R.id.quick_selection, View.GONE);
-            setViewVisibility(R.id.paste_operation, View.VISIBLE);
-            setViewVisibility(R.id.single_select_operation, View.GONE);
-        }
-
-        void enterOpenFile() {
-            // empty
-        }
-
-        AppState() {
-            mode = Mode.IDLE;
-        }
-
-        public void changeTo(byte state) {
-            mode = state;
-            MainThread.run(() -> {
-                switch (state) {
-                    case Mode.SELECT -> enterSelect();
-                    case Mode.PASTE -> enterPaste();
-                    case Mode.OPEN_FILE -> enterOpenFile();
-                    // case idle -> enterIdle();
-                    default -> enterIdle();
+    private void runZipTaskLegacy(final String mode, final String[] sources, final String targetPath) {
+        zipTaskRunning = true;
+        beginOperation();
+        executor.execute(() -> {
+            boolean ok = false;
+            try {
+                if (ZipTaskService.MODE_ZIP_CREATE.equals(mode)) {
+                    final File[] files = new File[sources.length];
+                    for (int i = 0; i < sources.length; i++) files[i] = new File(sources[i]);
+                    ok = ZipOperation.create(files, new File(targetPath));
+                } else {
+                    ok = ZipOperation.extract(new File(sources[0]), new File(targetPath));
                 }
+            } finally {
+                zipTaskRunning = false;
+                endOperation();
+            }
+            final boolean success = ok;
+            final String message;
+            if (success) {
+                message = ZipTaskService.MODE_ZIP_CREATE.equals(mode)
+                        ? "Archive created" : "Archive extracted";
+            } else {
+                message = ZipTaskService.MODE_ZIP_CREATE.equals(mode)
+                        ? "Could not create archive" : "Could not extract archive";
+            }
+            runOnUiThread(() -> {
+                ToastHelper.showShort(getApplicationContext(), message);
+                if (!isFinishing() && !destroyed) listItem(currentState.filePath);
             });
+        });
+    }
+
+    private void startZipService(final String mode, final String[] sources, final String targetPath) {
+        if (zipTaskRunning) {
+            ToastHelper.showShort(this, "Another operation is in progress");
+            return;
+        }
+        zipTaskRunning = true;
+        beginOperation();
+        final Intent intent = new Intent(this, ZipTaskService.class)
+                .setAction(ZipTaskService.ACTION_START)
+                .putExtra(ZipTaskService.EXTRA_MODE, mode)
+                .putExtra(ZipTaskService.EXTRA_SOURCES, sources)
+                .putExtra(ZipTaskService.EXTRA_TARGET, targetPath);
+        try {
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent);
+            else startService(intent);
+        } catch (RuntimeException e) {
+            zipTaskRunning = false;
+            endOperation();
+            ToastHelper.showShort(this, "Could not start operation");
+        }
+    }
+
+    private void registerZipReceiver() {
+        zipTaskReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                if (intent == null
+                        || !ZipTaskService.ACTION_FINISHED.equals(intent.getAction())) return;
+                zipTaskRunning = false;
+                endOperation();
+                final String status = intent.getStringExtra(ZipTaskService.EXTRA_STATUS);
+                final String mode = intent.getStringExtra(ZipTaskService.EXTRA_MODE);
+                final String message;
+                if (ZipTaskService.STATUS_CANCELLED.equals(status)) {
+                    message = "Operation cancelled";
+                } else if (ZipTaskService.STATUS_COMPLETED.equals(status)) {
+                    message = ZipTaskService.MODE_ZIP_CREATE.equals(mode)
+                            ? "Archive created" : "Archive extracted";
+                } else {
+                    message = ZipTaskService.MODE_ZIP_CREATE.equals(mode)
+                            ? "Could not create archive" : "Could not extract archive";
+                }
+                ToastHelper.showShort(getApplicationContext(), message);
+                if (!isFinishing() && !destroyed) listItem(currentState.filePath);
+            }
+        };
+        final IntentFilter filter = new IntentFilter(ZipTaskService.ACTION_FINISHED);
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(zipTaskReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(zipTaskReceiver, filter);
         }
     }
 
@@ -1144,11 +1286,14 @@ public class MainActivity extends Activity {
                 if (file.isDirectory()) {
                     listItem(file);
                 } else {
-                    currentState.changeTo(AppState.Mode.OPEN_FILE);
+                    changeMode(AppState.Mode.OPEN_FILE);
                     currentSelectedFiles.clear();
                     currentSelectedFiles.add(file);
 
                     openListDialog.setTitle(file.getName());
+                    final boolean isZip = ZipOperation.isZip(file);
+                    openListDialogContainer.browse.setVisibility(isZip ? View.VISIBLE : View.GONE);
+                    openListDialogContainer.extract.setVisibility(isZip ? View.VISIBLE : View.GONE);
                     openListDialog.show();
                 }
             }
@@ -1161,7 +1306,7 @@ public class MainActivity extends Activity {
             if (fopen.isRequestDocument) return true;
             if (currentState.mode == AppState.Mode.IDLE || currentState.mode == AppState.Mode.SELECT) {
                 if (currentState.mode == AppState.Mode.IDLE) {
-                    currentState.changeTo(AppState.Mode.SELECT);
+                    changeMode(AppState.Mode.SELECT);
                 }
                 final File file = ((ItemView) view).file;
                 selectFiles(file, view);
