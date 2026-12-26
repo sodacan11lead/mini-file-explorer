@@ -34,7 +34,7 @@ jobs:
       - name: Install Android SDK packages
         run: |
           yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager --install "platforms;android-33" "build-tools;30.0.3"
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
 
       - name: Create ephemeral CI keystore
         run: |

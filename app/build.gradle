@@ -12,23 +12,15 @@ if (keystorePropertiesFile.exists()) {
 
 android {
 
-    compileSdk 33
-    buildToolsVersion "30.0.3"
+    namespace "com.martinmimigames.simplefileexplorer"
+    compileSdk 35
 
     defaultConfig {
         applicationId "com.martinmimigames.simplefileexplorer"
-        minSdk 1
-        //noinspection ExpiredTargetSdkVersion
-        targetSdk 29
+        minSdk 21
+        targetSdk 34
         versionCode 23
         versionName "4.21.0-nightly"
-    }
-
-    dependenciesInfo {
-        // Disables dependency metadata when building APKs.
-        includeInApk = false
-        // Disables dependency metadata when building Android App Bundles.
-        includeInBundle = false
     }
 
     signingConfigs {

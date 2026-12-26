@@ -39,8 +39,8 @@ on your PC):
    `mini-file-explorer-release` (minified release APK signed with an ephemeral
    CI key).
 
-The CI workflow builds with JDK 17, Android SDK platform 33 and build-tools
-30.0.3, using AGP 7.2.0 and Gradle 7.4.
+The CI workflow builds with JDK 17, Android SDK platform 35 and build-tools
+35.0.0, using AGP 8.7.3 and Gradle 8.9 (minSdk 21, targetSdk 34).
 
 ### Local build (optional)
 

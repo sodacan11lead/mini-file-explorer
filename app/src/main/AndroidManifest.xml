@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:a="http://schemas.android.com/apk/res/android"
   xmlns:tools="http://schemas.android.com/tools"
-  package="com.martinmimigames.simplefileexplorer"
   a:versionCode="23"
   a:versionName="4.21.0-nightly">
 
@@ -12,7 +11,7 @@
     tools:ignore="ScopedStorage" />
 
   <application
-    a:icon="@drawable/folder"
+    a:icon="@drawable/ic_folder"
     a:label="Mini File Explorer"
     a:requestLegacyExternalStorage="true"
     a:resizeableActivity="true"
