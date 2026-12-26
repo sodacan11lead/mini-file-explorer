@@ -8,7 +8,7 @@ final class Preferences {
     static final String FILE_PATH_KEY = "file_path";
     static final String TOGGLE_HIDDEN_KEY = "toggle_hidden";
 
-    static final String SORTER_KEY = "sorter2";
+    static final String SORTER_KEY = "sorter3";
     static final String SORTER_FLIP = "sorterf";
     static final String THEME_KEY = "theme2";
     static final String ICON_SIZE_KEY = "icon_size";

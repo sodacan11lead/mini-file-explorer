@@ -114,8 +114,8 @@ public class MainActivity extends Activity {
 
         var save = preferences.getSharedPreferences();
         allowHiddenFileDisplay = save.getBoolean(Preferences.TOGGLE_HIDDEN_KEY, false);
-        currentState.sorterName = save.getString(Preferences.SORTER_KEY, AppState.Sorters.DESCENDING_CHARACTER_SORTER_TAG);
-        currentState.sorterAscending = save.getBoolean(Preferences.SORTER_FLIP, true);
+        currentState.sorterName = save.getString(Preferences.SORTER_KEY, AppState.Sorters.DESCENDING_MODIFIED_TIME_SORTER_TAG);
+        currentState.sorterAscending = save.getBoolean(Preferences.SORTER_FLIP, false);
         currentState.theme = save.getInt(Preferences.THEME_KEY, AppState.Theme.AMOLED_THEME);
         currentState.iconSize = ItemSize.clamp(save.getInt(Preferences.ICON_SIZE_KEY, ItemSize.DEFAULT));
 
